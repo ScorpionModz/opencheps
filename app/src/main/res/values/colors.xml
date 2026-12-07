@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 Dark surfaces -->
+    <color name="bg">#FF121212</color>
+    <color name="bg_elevated">#FF1C1C1C</color>
+    <color name="bg_card">#FF1E1E1E</color>
+    <color name="surface_variant">#FF2C2C2C</color>
+    <color name="surface_container">#FF252525</color>
+
+    <!-- Primary (modern green accent, Material-style) -->
+    <color name="accent">#FF4ADE80</color>
+    <color name="accent_dark">#FF22C55E</color>
+    <color name="accent_container">#FF14532D</color>
+    <color name="on_accent">#FF052E16</color>
+    <color name="primary">#FF4ADE80</color>
+    <color name="on_primary">#FF052E16</color>
+    <color name="primary_container">#FF14532D</color>
+    <color name="on_primary_container">#FFBBF7D0</color>
+
+    <!-- Secondary -->
+    <color name="secondary">#FFA3A3A3</color>
+    <color name="on_secondary">#FF171717</color>
+    <color name="secondary_container">#FF404040</color>
+
+    <!-- Text -->
+    <color name="text_primary">#FFF5F5F5</color>
+    <color name="text_secondary">#FFA3A3A3</color>
+    <color name="text_muted">#FF737373</color>
+    <color name="text_hint">#FF525252</color>
+    <color name="on_surface">#FFE5E5E5</color>
+    <color name="on_surface_variant">#FFA3A3A3</color>
+
+    <!-- Semantic -->
+    <color name="danger">#FFF87171</color>
+    <color name="danger_container">#FF450A0A</color>
+    <color name="on_danger">#FFFFFFFF</color>
+    <color name="warning">#FFFBBF24</color>
+    <color name="info">#FF60A5FA</color>
+    <color name="success">#FF4ADE80</color>
+
+    <!-- Borders / dividers -->
+    <color name="divider">#FF2A2A2A</color>
+    <color name="stroke">#FF333333</color>
+    <color name="stroke_strong">#FF404040</color>
+    <color name="outline">#FF404040</color>
+
+    <!-- Side pills -->
+    <color name="pill_white_bg">#FFF5F5F5</color>
+    <color name="pill_white_text">#FF171717</color>
+    <color name="pill_black_bg">#FF171717</color>
+    <color name="pill_black_text">#FFF5F5F5</color>
+    <color name="pill_unselected_bg">#FF2A2A2A</color>
+    <color name="pill_unselected_text">#FFA3A3A3</color>
+</resources>
