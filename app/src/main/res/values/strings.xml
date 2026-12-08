@@ -25,7 +25,11 @@
     <string name="how_it_works">Quick start</string>
     <string name="how_it_works_body">1. Choose White or Black above.\n2. Grant overlay permission.\n3. Open your chess app on the starting position.\n4. Tap Start Watching and allow screen capture.\n5. Wait until the panel says “Calibrated”.\n6. Play — arrows show only on your turn.\n\nTip: Use a simple board theme in Checkmate for best recognition. If arrows look wrong, tap the refresh button on the floating panel.</string>
 
-    <string name="arrows_label_one">Arrows: 1 — best move only</string>
-    <string name="arrows_label_two">Arrows: 2 — best + alternative</string>
-    <string name="arrows_label_three">Arrows: 3 — top three moves</string>
+    <string name="arrows_label_one">Arrows: best move only (locked)</string>
+    <string name="arrows_hint_locked">One green arrow, only on your turn. Nothing is drawn while the opponent is to move.</string>
+    <string name="start_pos_title">Start from a position (optional)</string>
+    <string name="start_pos_body">Joining a game that is already under way? Paste or type its position as FEN once, then press Start. The app waits until the board on screen matches, then tracks every move from there. Leave empty for a new game.</string>
+    <string name="start_pos_hint">e.g. r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3</string>
+    <string name="start_pos_save">Save position</string>
+    <string name="start_pos_clear">Clear</string>
 </resources>

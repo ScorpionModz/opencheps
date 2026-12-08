@@ -45,6 +45,15 @@ public class OverlayService extends Service {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = 0;
+        lp.y = 0;
+        // Let the window extend into the notch / status-bar area so that (0,0) of the
+        // overlay is (0,0) of the screen. ArrowOverlayView also compensates for any
+        // remaining offset via getLocationOnScreen().
+        if (Build.VERSION.SDK_INT >= 28) {
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
 
         try { wm.addView(arrows, lp); }
         catch (Exception e) { Log.e(TAG, "addView arrows failed", e); }
@@ -76,6 +85,20 @@ public class OverlayService extends Service {
 
     public static void setBoardFrameColor(int color) {
         if (instance != null) instance.arrows.setBoardFrameColor(color);
+    }
+
+    /** True when arrows are currently drawn on top of the board. */
+    public static boolean hasArrows() {
+        return instance != null && instance.arrows.hasArrows();
+    }
+
+    /**
+     * Hide / show everything the overlay draws. MediaProjection captures our own
+     * overlay, so the service hides it for a moment before grabbing a frame that
+     * it is going to analyse.
+     */
+    public static void setCaptureHidden(boolean hidden) {
+        if (instance != null) instance.arrows.setSuppressed(hidden);
     }
 
     public static void clearArrowsOnly() {

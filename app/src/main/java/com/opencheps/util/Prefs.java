@@ -9,6 +9,7 @@ public class Prefs {
     public  static final String KEY_USER_SIDE = "user_side";
     public  static final String KEY_THINK_MS  = "think_ms";
     public  static final String KEY_MULTIPV   = "multipv";
+    public  static final String KEY_START_FEN = "start_fen";
 
     public static SharedPreferences get(Context c) {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
@@ -23,5 +24,13 @@ public class Prefs {
     }
 
     public static int thinkMs(Context c) { return get(c).getInt(KEY_THINK_MS, 1500); }
-    public static int multiPv(Context c) { return get(c).getInt(KEY_MULTIPV, 3); }
+    /** Locked: only the single best move is ever shown (the setting was removed from the UI). */
+    public static int multiPv(Context c) { return 1; }
+
+    /** Position (FEN) the user typed / pasted to start from mid-game; "" = none pending. */
+    public static String startFen(Context c) { return get(c).getString(KEY_START_FEN, ""); }
+
+    public static void setStartFen(Context c, String fen) {
+        get(c).edit().putString(KEY_START_FEN, fen == null ? "" : fen.trim()).apply();
+    }
 }

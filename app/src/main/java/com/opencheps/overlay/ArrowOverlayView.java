@@ -26,8 +26,14 @@ public class ArrowOverlayView extends View {
         }
     }
 
-    private final List<Arrow> arrows = new ArrayList<>();
-    private Rect boardBounds;
+    // Written from the worker thread, read in onDraw on the UI thread: keep an
+    // immutable snapshot instead of mutating one ArrayList (old code could throw
+    // ConcurrentModificationException while drawing).
+    private volatile List<Arrow> arrows = new ArrayList<>();
+    private volatile Rect boardBounds;
+    /** While true nothing is drawn, so the screen-capture sees the bare board. */
+    private volatile boolean suppressed = false;
+    private final int[] loc = new int[2];
     private int boardFrameColor = 0x6600C853;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -55,8 +61,14 @@ public class ArrowOverlayView extends View {
     }
 
     public void setArrows(List<Arrow> a) {
-        arrows.clear();
-        if (a != null) arrows.addAll(a);
+        arrows = a == null ? new ArrayList<>() : new ArrayList<>(a);
+        postInvalidate();
+    }
+
+    public boolean hasArrows() { return !arrows.isEmpty(); }
+
+    public void setSuppressed(boolean s) {
+        suppressed = s;
         postInvalidate();
     }
 
@@ -71,20 +83,32 @@ public class ArrowOverlayView extends View {
     }
 
     public void clearArrowsOnly() {
-        arrows.clear();
+        arrows = new ArrayList<>();
         postInvalidate();
     }
 
     public void clearAll() {
-        arrows.clear();
+        arrows = new ArrayList<>();
         boardBounds = null;
         postInvalidate();
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (boardBounds != null) {
+        if (suppressed) return;
+
+        // The overlay window does NOT necessarily start at screen pixel (0,0): on phones
+        // with a notch / status bar it is pushed down (cutout letterboxing). All our
+        // coordinates are real screen pixels, so shift the canvas by the window origin.
+        // (Before this, every arrow and the board frame were drawn one status-bar
+        // height - about one rank on a 720 px wide phone - too low.)
+        getLocationOnScreen(loc);
+        c.save();
+        c.translate(-loc[0], -loc[1]);
+
+        Rect bb = boardBounds;
+        if (bb != null) {
             frame.setColor(boardFrameColor);
-            c.drawRect(boardBounds, frame);
+            c.drawRect(bb, frame);
         }
         for (Arrow a : arrows) {
             shadow.setStrokeWidth(a.widthPx + 6f);
@@ -117,5 +141,6 @@ public class ArrowOverlayView extends View {
                 c.drawText(a.label, tx - (w - 18f) / 2f, ty + 8f, label);
             }
         }
+        c.restore();
     }
 }

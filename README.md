@@ -16,8 +16,8 @@ It's a personal project, not a polished commercial product. It works, it has rou
 4. The first time it finds a board, it waits for you to show it the **starting position** (any board theme works). When it sees one, it snapshots all 32 piece-square crops as labeled templates from your own theme, learns the average color of each empty light/dark square, and computes the average luminance delta of white pieces vs black pieces. That's the "calibration" step. It runs once per session.
 5. If the detected board orientation doesn't match the colour you picked, calibration is rejected and the panel says so — you flip the board (or fix the picker) and tap recalibrate.
 6. Every frame after that: locate board → sample each of the 64 squares at its center → if it's within tolerance of empty: empty. Otherwise: figure out the piece's color from luminance delta, then nearest-template within that color group of the same square parity. Build a FEN with **you to move** (your colour). If the FEN changed, send it to Stockfish.
-7. **Whose turn is it?** I use a material-delta heuristic between consecutive distinct frames: material drop → that side just got captured → it's now that side's move. **Arrows only render when it's your turn.** When it's the opponent's turn, the panel says "Black's turn — waiting" (or White's) and shows no arrows. This is the fix for the "showing arrows for my opponent" bug.
-8. Stockfish 18 runs as a child process of the app. I ask for the top 3 candidate moves with a configurable think time (default 1500 ms — strong play, ≈3000 elo). When it answers, I un-flip the coordinates (if you're playing Black) and draw three colored arrows: green for the best move, amber for #2, blue for #3, with the move in algebraic notation labeled at the midpoint. The eval (centipawn or mate-in-N) goes on the floating panel.
+7. **Whose turn is it?** The app tracks the real position with a small built-in chess rules engine. Every confirmed screen change is explained by replaying legal moves from the tracked position (one move, or two when the bot answered before the next frame, up to three). That gives the exact side to move, castling rights and en passant. If the screen can't be explained (a misread, missed moves), it re-syncs from the screen and reads whose turn it is from the board itself: a side in check must be on move; otherwise the last-move highlight shows who just moved. **One arrow is drawn only on your turn; nothing is drawn on the bot's turn,** while the app keeps watching the board.
+8. Stockfish 18 runs as a child process of the app. I ask for the single best move with a configurable think time (default 1500 ms — strong play, ≈3000 elo). When it answers, I un-flip the coordinates (if you're playing Black) and draw one green arrow with the move labeled at the midpoint. The second and third arrows were removed and MultiPV is locked to 1. The eval (centipawn or mate-in-N) goes on the floating panel.
 9. The floating panel has its own White/Black pill toggle, so you can fix your colour without going back to the main activity. Changing it triggers recalibration automatically.
 
 ---
@@ -62,7 +62,7 @@ There's no machine-learning model file shipped with the app. Instead:
 - **Bootstrap.** The first frame that contains a starting position calibrates everything. I sample the center 56% of each square (radius = 0.28 × cell — kept tight to avoid leaking into neighbor squares when the detector's offset is slightly off). For empty middle squares I average the RGB to get a reference "empty light" and "empty dark" color. The maximum RGB distance of an actual empty square from its reference defines the tolerance — anything within 3.5× that distance is considered empty. The 32 occupied squares become labeled piece templates. I also compute the average luminance delta (square mean luminance − empty-square reference luminance) separately for white pieces and black pieces — this becomes the color prior.
 - **Classification each frame.** For each of the 64 squares: if its mean RGB is within tolerance of the reference empty color for that parity, it's empty. Otherwise: compute its luminance delta from the empty reference, decide white piece vs black piece based on which average it's closer to, then take the nearest pixel-distance template **within that piece-color group and matching square parity**. The two-stage gate (color first, type second) cuts the classification error roughly in half on positions where white and black pieces sit on the same square parity — before, a black knight on a dark square might end up matched against a white piece template whose silhouette happened to be similar; now it can only be matched against the 16 black-piece templates.
 - **Side detection at bootstrap.** Average the luminance of every filled top-rank square vs every filled bottom-rank square. Brighter on the bottom → board shows White at bottom. If this disagrees with the colour you picked in the UI, bootstrap is rejected and you're told.
-- **Side-to-move tracking.** Material delta between consecutive distinct frames. Material went down → that side just got captured → it's that side's move now. Fallback for non-capture moves: simple alternation. **Arrows are only drawn when the inferred side-to-move equals the colour you picked.** When it's not your turn, the overlay clears and the panel shows whose turn it thinks it is.
+- **Side-to-move tracking.** See step 7: legal-move replay from the tracked position, with check / last-move-highlight cues after a re-sync. If neither cue is available after a re-sync, arrows stay off until a move shows whose turn it is, or until nothing has moved for 3 s (then it assumes it is your turn).
 
 ---
 
@@ -74,10 +74,14 @@ I'm being upfront here:
 - **"It suggested a wrong move."** Stockfish 18 is rated ~3645 Elo — it does not suggest wrong moves. When it looks wrong, the cause is almost always one of: (a) wrong colour selected — arrows are for your *opponent's* best move because the engine thinks it's their turn; (b) a piece was misclassified so the position Stockfish analyzed isn't the position on your screen; (c) the FEN side-to-move was wrong due to material-tracking confusion (typically after a complicated sequence). Hit **Recalibrate** on the floating panel, double-check the white/black pill, and the next frame should be correct.
 - **Animations.** During chess.com's slide animation, the captured frame is mid-motion and the FEN can parse as something nonsense. The duplicate-FEN-skip means the bad frame doesn't usually trigger an engine call, but you'll see ~1 second of stale arrows.
 - **Theme changes mid-session.** If you swap board theme without recalibrating, every square will read as "occupied" because the empty colors no longer match. The fix is the **Recalibrate** button on the floating panel — tap it and show the starting position again.
-- **Castling, en passant, draw claims.** The FEN I build always has castling rights `-` and ep-square `-`. Stockfish will still play legal moves, but it won't suggest castling. Adding real castling rights tracking requires move-history reconstruction, which I haven't done.
+- **Draw claims.** Castling rights and en passant now come from the tracked position (or the FEN you typed). Move counters are always `0 1`, so repetition and 50-move draws are not known to the engine.
 - **EMUI battery killer.** Huawei's EMUI is aggressive about killing background services. Go to *Settings → Apps → OpenCheps → Battery → App launch* and switch it to "Manage manually" with Auto-launch, Run in background, and Secondary launch all on. Without this, the service is killed within a minute of you switching away from the OpenCheps activity.
 
 ---
+
+## Built-in engine (when libstockfish.so is missing)
+
+`libstockfish.so` is ~114 MB and is not committed. The CI workflow downloads it. If it is absent (local build without it) or fails to start, the app uses `BuiltinEngine`, a small Java alpha-beta engine, so you still get legal, sensible moves (it finds tactics and short mates; it is club strength, not 3000+). The panel says which engine answered. For full strength put the real binary in `jniLibs/<abi>/libstockfish.so`.
 
 ## Stockfish 18
 
@@ -94,7 +98,7 @@ Engine settings configured in `StockfishEngine.start`:
 ```
 setoption name Threads value 2
 setoption name Hash value 48
-setoption name MultiPV value 3
+setoption name MultiPV value 1
 setoption name Move Overhead value 100
 ```
 
@@ -159,6 +163,15 @@ app/src/main/
 ```
 
 ---
+
+## Desktop checks
+
+```
+javac -d /tmp/ocg app/src/main/java/com/opencheps/engine/{Pv,Engine,BuiltinEngine}.java \
+      app/src/main/java/com/opencheps/vision/ChessRules.java tools/GameSimCheck.java
+java -cp /tmp/ocg GameSimCheck            # whole games through the tracker (args: seed games misreadRate)
+```
+Other checks: `ChessRulesCheck`, `EngineCheck`, `StockfishProtocolCheck`, `VisionCheck` (see `CHANGES.md`).
 
 ## License
 

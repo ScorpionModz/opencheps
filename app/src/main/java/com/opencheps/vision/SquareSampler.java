@@ -68,6 +68,41 @@ public class SquareSampler {
         return new Sample(lumGrid, mR, mG, mB, meanLum, (float) Math.sqrt(edge));
     }
 
+    /**
+     * Background colour of a square, read from small patches in its four corners (a piece
+     * rarely reaches them) as the per-channel MEDIAN of the four, so one corner covered by a
+     * coordinate label or a piece base does not matter. Used to spot the last-move highlight.
+     * @return {r, g, b} in 0..1
+     */
+    public static float[] cornerColor(Bitmap bmp, float left, float top, float cell) {
+        int W = bmp.getWidth(), H = bmp.getHeight();
+        int patch = Math.max(2, Math.round(cell * 0.10f));
+        int inset = Math.max(2, Math.round(cell * 0.08f));
+        float[][] c = new float[4][3];
+        int[] px = new int[patch * patch];
+        for (int k = 0; k < 4; k++) {
+            int x0 = Math.round(k % 2 == 0 ? left + inset : left + cell - inset - patch);
+            int y0 = Math.round(k < 2 ? top + inset : top + cell - inset - patch);
+            x0 = Math.max(0, Math.min(W - patch, x0));
+            y0 = Math.max(0, Math.min(H - patch, y0));
+            if (W < patch || H < patch) return new float[]{0.5f, 0.5f, 0.5f};
+            bmp.getPixels(px, 0, patch, x0, y0, patch, patch);
+            float r = 0, g = 0, b = 0;
+            for (int p : px) {
+                r += (p >> 16) & 0xFF; g += (p >> 8) & 0xFF; b += p & 0xFF;
+            }
+            float n = px.length * 255f;
+            c[k][0] = r / n; c[k][1] = g / n; c[k][2] = b / n;
+        }
+        float[] out = new float[3];
+        for (int ch = 0; ch < 3; ch++) {
+            float[] v = {c[0][ch], c[1][ch], c[2][ch], c[3][ch]};
+            java.util.Arrays.sort(v);
+            out[ch] = (v[1] + v[2]) * 0.5f;
+        }
+        return out;
+    }
+
     public static float lumDistance(float[] a, float[] b) {
         float s = 0;
         int n = Math.min(a.length, b.length);

@@ -12,16 +12,7 @@ import java.io.OutputStreamWriter;
 import java.util.ArrayList;
 import java.util.List;
 
-public class StockfishEngine {
-
-    public static class Pv {
-        public final String uci;
-        public final int cp;
-        public final boolean mate;
-        public Pv(String uci, int cp, boolean mate) {
-            this.uci = uci; this.cp = cp; this.mate = mate;
-        }
-    }
+public class StockfishEngine implements Engine {
 
     private static final String TAG = "OC/Engine";
 
@@ -54,7 +45,8 @@ public class StockfishEngine {
         send("setoption name Move Overhead value 100");
         send("setoption name UCI_LimitStrength value false");
         send("setoption name Ponder value false");
-        setMultiPv(3);
+        setMultiPv(1);
+        send("ucinewgame");
         send("isready");
         waitFor("readyok", 6000);
         ready = true;
@@ -68,11 +60,29 @@ public class StockfishEngine {
         }
     }
 
+    @Override public String name() { return "Stockfish"; }
+
     public synchronized List<Pv> topMoves(String fen, int movetimeMs, int multiPv) throws Exception {
+        return topMoves(fen, null, movetimeMs, multiPv);
+    }
+
+    /** Ask the running search to stop now (its bestmove line still arrives and is read normally). */
+    @Override public void abortSearch() {
+        try { send("stop"); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public synchronized List<Pv> topMoves(String fen, List<String> moves, int movetimeMs, int multiPv) throws Exception {
         if (!ready) throw new IllegalStateException("engine not started");
         setMultiPv(multiPv);
-        send("ucinewgame");
-        send("position fen " + fen);
+        // base position + the moves played since: the engine then knows about repetitions
+        // and the 50-move rule, which a bare FEN cannot tell it.
+        StringBuilder pos = new StringBuilder("position fen ").append(fen);
+        if (moves != null && !moves.isEmpty()) {
+            pos.append(" moves");
+            for (String m : moves) pos.append(' ').append(m);
+        }
+        send(pos.toString());
         send("go movetime " + movetimeMs);
 
         String[] bestByIdx = new String[multiPv + 1];
@@ -80,8 +90,15 @@ public class StockfishEngine {
         boolean[] mateByIdx = new boolean[multiPv + 1];
 
         String line;
+        boolean gotBestmove = false;
+        String bestmoveTok = null;
         while ((line = out.readLine()) != null) {
-            if (line.startsWith("bestmove")) break;
+            if (line.startsWith("bestmove")) {
+                gotBestmove = true;
+                String[] bt = line.split("\\s+");
+                if (bt.length > 1) bestmoveTok = bt[1];
+                break;
+            }
             if (!line.startsWith("info ") || !line.contains(" pv ")) continue;
             int idx = 1; int cp = 0; boolean mate = false;
             String[] tok = line.split("\\s+");
@@ -104,6 +121,14 @@ public class StockfishEngine {
                 mateByIdx[idx] = mate;
             }
         }
+        // readLine() == null means the engine process died (e.g. it choked on an illegal
+        // position). Report that instead of silently returning "no moves" forever.
+        if (!gotBestmove) throw new java.io.IOException("engine process ended");
+        // a search stopped before its first info line still names a move
+        if (bestByIdx[1] == null && bestmoveTok != null && bestmoveTok.length() >= 4
+                && !bestmoveTok.startsWith("(")) {
+            bestByIdx[1] = bestmoveTok;
+        }
         List<Pv> result = new ArrayList<>();
         for (int i = 1; i <= multiPv; i++) {
             if (bestByIdx[i] != null) result.add(new Pv(bestByIdx[i], cpByIdx[i], mateByIdx[i]));
@@ -115,18 +140,27 @@ public class StockfishEngine {
         try { return Integer.parseInt(s); } catch (Exception e) { return dflt; }
     }
 
-    public synchronized void stop() {
+    @Override public void stop() {
         ready = false;
-        try { if (in != null) { send("stop"); send("quit"); in.close(); } } catch (Exception ignored) {}
-        try { if (out != null) out.close(); } catch (Exception ignored) {}
-        if (proc != null) proc.destroy();
-        proc = null;
+        // not under the engine monitor: a search in progress holds it until bestmove
+        try { send("stop"); send("quit"); } catch (Exception ignored) {}
+        synchronized (this) {
+            try { if (in != null) in.close(); } catch (Exception ignored) {}
+            try { if (out != null) out.close(); } catch (Exception ignored) {}
+            if (proc != null) proc.destroy();
+            proc = null;
+        }
     }
 
+    private final Object writeLock = new Object();
+
     private void send(String cmd) throws Exception {
-        in.write(cmd);
-        in.write("\n");
-        in.flush();
+        synchronized (writeLock) {
+            if (in == null) return;
+            in.write(cmd);
+            in.write("\n");
+            in.flush();
+        }
     }
 
     private void waitFor(String token, long timeoutMs) throws Exception {
