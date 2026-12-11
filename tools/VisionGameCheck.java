@@ -1,5 +1,5 @@
 import android.graphics.Bitmap;
-import com.opencheps.engine.BuiltinEngine;
+import com.opencheps.engine.CarballoEngine;
 import com.opencheps.engine.Pv;
 import com.opencheps.util.Side;
 import com.opencheps.vision.BoardDetector;
@@ -16,9 +16,9 @@ import java.util.*;
  * tracker (ChessRules.explainEither) keeps up from those noisy reads.
  */
 public class VisionGameCheck {
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         int games = a.length > 0 ? Integer.parseInt(a[0]) : 6;
-        BuiltinEngine eng = new BuiltinEngine();
+        CarballoEngine eng = new CarballoEngine(8);
         Random rnd = new Random(11);
         BoardDetector.Board fixedBoard = new BoardDetector.Board(0, 260, 640, 1.0);
         boolean useDetector = Boolean.getBoolean("detect");      // -Ddetect=true: locate the board like the service does
@@ -38,7 +38,7 @@ public class VisionGameCheck {
                 if (legal.isEmpty()) break;
                 ChessRules.Move m;
                 if (rnd.nextInt(4) == 0) m = legal.get(rnd.nextInt(legal.size()));
-                else { List<Pv> r = eng.best(ChessRules.toFen(truth), 15); m = ChessRules.parseUci(truth, r.get(0).uci); }
+                else { List<Pv> r = eng.topMoves(ChessRules.toFen(truth), null, 15, 1); m = ChessRules.parseUci(truth, r.get(0).uci); }
                 truth = ChessRules.apply(truth, m);
                 Set<Integer> hl = new HashSet<>();
                 // highlight squares are in SCREEN coordinates (row*8+file on screen)

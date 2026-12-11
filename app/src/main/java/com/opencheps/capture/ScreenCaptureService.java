@@ -29,7 +29,7 @@ import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
 import com.opencheps.R;
-import com.opencheps.engine.BuiltinEngine;
+import com.opencheps.engine.CarballoEngine;
 import com.opencheps.engine.Engine;
 import com.opencheps.engine.HybridEngine;
 import com.opencheps.engine.Pv;
@@ -37,6 +37,7 @@ import com.opencheps.engine.StockfishEngine;
 import com.opencheps.overlay.ArrowOverlayView;
 import com.opencheps.overlay.FloatingPanel;
 import com.opencheps.overlay.OverlayService;
+import com.opencheps.util.DebugLog;
 import com.opencheps.util.Prefs;
 import com.opencheps.util.Side;
 import com.opencheps.vision.BoardDetector;
@@ -66,7 +67,7 @@ public class ScreenCaptureService extends Service {
     private static final int     LOST_BOARD_THRESHOLD = 8;
     private static final float   CAPTURE_MAX_EDGE = 640f;
     /** How long the overlay stays hidden before we grab a "clean" frame. */
-    private static final long    CLEAN_SETTLE_MS = 130;
+    private static final long    CLEAN_SETTLE_MS = 180;   // long enough for the compositor to apply a hide (arrows / panel)
     /** While arrows are up we re-check with a clean frame at least this often. */
     private static final long    FORCE_CLEAN_EVERY_MS = 2500;
     /** Identical unclear frames before we trust the screen over our own state. */
@@ -88,7 +89,10 @@ public class ScreenCaptureService extends Service {
     private Handler          engineHandler;
 
     private Engine           engine;
-    private boolean          usingBuiltin;
+    /** Pure-Java engine: the helper for the quick first arrow / safety net, and a choice of its own. */
+    private CarballoEngine   carballo;
+    /** Set when the running search was aborted on purpose (its empty answer is not an error). */
+    private volatile boolean searchAborted;
     private volatile boolean destroyed;
     private boolean engineReady;
     private volatile boolean engineBusy = false;
@@ -173,24 +177,7 @@ public class ScreenCaptureService extends Service {
 
         classifier = new PieceClassifier();
 
-        worker.post(() -> {
-            // Stockfish when libstockfish.so is bundled and runs; otherwise the built-in Java
-            // engine, so the app still gives sensible moves.
-            try {
-                StockfishEngine sf = new StockfishEngine();
-                sf.start(getApplicationContext());
-                engine = new HybridEngine(sf);          // Stockfish + built-in quick answer / safety net
-                usingBuiltin = false;
-                engineReady = true;
-                panelStatus("Stockfish ready · you play " + userSide);
-            } catch (Throwable e) {
-                Log.w(TAG, "Stockfish unavailable, using built-in engine: " + e.getMessage());
-                engine = new HybridEngine(null);         // built-in only
-                usingBuiltin = true;
-                engineReady = true;
-                panelStatus("Built-in engine · you play " + userSide);
-            }
-        });
+        worker.post(this::startChosenEngine);
 
         setupVirtualDisplay();
         wirePanel();
@@ -206,8 +193,9 @@ public class ScreenCaptureService extends Service {
             FloatingPanel p = OverlayService.panel();
             if (p == null && attempt < 15) { wirePanel(attempt + 1); return; }   // overlay service not up yet
             if (p != null) {
-                p.placeBottomLeft(screenW, screenH);
+                p.placeInitial(screenW, screenH);
                 p.setUserSide(userSide);
+                p.setEngine(Prefs.engine(getApplicationContext()));
                 p.setListener(new FloatingPanel.Listener() {
                     @Override public void onPauseToggle(boolean isPaused) {
                         paused = isPaused;
@@ -229,6 +217,10 @@ public class ScreenCaptureService extends Service {
                         resetGameState();
                         OverlayService.clearAll();
                         panelStatus("Recalibrating · show starting position");
+                    }
+                    @Override public void onEngineChange(String engineId) {
+                        // Mid-session switch: no need to Stop/Start the whole service
+                        if (worker != null) worker.post(() -> switchEngine(engineId));
                     }
                     @Override public void onSideChange(Side newSide) {
                         userSide = newSide;
@@ -285,14 +277,56 @@ public class ScreenCaptureService extends Service {
         }
     }
 
+    /** The last board frame that was analysed; see idleTick(). Only touched on the worker thread. */
+    private Bitmap lastFrame;
+    private boolean frameKept;
+
+    private void setLastFrame(Bitmap b) {
+        Bitmap old = lastFrame;
+        lastFrame = b;
+        if (old != null && old != b && !old.isRecycled()) old.recycle();
+    }
+
+    /**
+     * Screen capture delivers a new frame ONLY when something on the screen changes. After a
+     * move animation has finished nothing may change any more (no clock, no animation), so the
+     * "second identical frame" the loop waits for never comes - and then the move is never
+     * confirmed and no arrow ever appears. So when there is no new frame, the last frame IS
+     * still the screen: look at it again.
+     */
+    private void idleTick() {
+        if (paused || busy) return;
+        Bitmap f = lastFrame;
+        if (f == null || f.isRecycled() || !classifier.isTrained() || tracked == null
+                || lastKnownBoard == null) return;
+        busy = true;
+        try {
+            if (candidateGrid != null) {
+                // a change is waiting to be confirmed by a second identical frame
+                frameKept = false;
+                analyseFrame(f);
+            } else {
+                boolean needGuess = !turnKnown && SystemClock.uptimeMillis() >= turnGuessAtMs;
+                boolean needQuery = userToMove() && !engineBusy
+                        && !ChessRules.toFen(tracked).equals(lastEngineFen);
+                if (needGuess || needQuery) handleStablePosition(lastKnownBoard);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "idle tick failed: " + e.getMessage(), e);
+        } finally {
+            busy = false;
+        }
+    }
+
     private void sampleOnce() {
         if (busy || reader == null) return;
         Image img;
         try { img = reader.acquireLatestImage(); }
         catch (Exception e) { return; }
-        if (img == null) return;
+        if (img == null) { idleTick(); return; }
         busy = true;
         Bitmap bmp = null;
+        boolean keep = false;
         try {
             bmp = imageToBitmap(img);
             img.close();
@@ -303,13 +337,34 @@ public class ScreenCaptureService extends Service {
             // read as pawns) and the board never matched again. So while arrows are up we
             // only look for "did anything under them move?" and, if so, hide the overlay
             // for ~130 ms and analyse a clean frame instead.
-            if (OverlayService.hasArrows()) {
-                if (!needsCleanFrame(bmp)) return;
+            // The same goes for our floating panel while calibrating: if it could cover the board
+            // (it normally parks itself off the board), hide it for the frame so the starting
+            // position is not partly covered.
+            boolean arrowsUp = OverlayService.hasArrows();
+            boolean panelMayCover = !classifier.isTrained() && OverlayService.panelMayCoverBoard();
+            if (arrowsUp || panelMayCover) {
+                if (classifier.isTrained() && arrowsUp && !needsCleanFrame(bmp)) return;
                 bmp.recycle();
                 bmp = grabCleanFrame();
                 if (bmp == null) return;
             }
 
+            frameKept = false;
+            analyseFrame(bmp);
+            keep = frameKept;
+        } catch (Exception e) {
+            Log.w(TAG, "loop iter failed: " + e.getMessage(), e);
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                if (keep) setLastFrame(bmp); else bmp.recycle();
+            }
+            if (img != null) try { img.close(); } catch (Exception ignored) {}
+            busy = false;
+        }
+    }
+
+    /** Everything done with one board frame (also called again for the SAME frame by idleTick). */
+    private void analyseFrame(Bitmap bmp) throws Exception {
             BoardDetector.Board board = BoardDetector.locate(bmp, lastKnownBoard);
 
             if (board == null) {
@@ -323,9 +378,17 @@ public class ScreenCaptureService extends Service {
                 return;
             }
             lostBoardCount = 0;
+            if (lastKnownBoard == null || lastKnownBoard.left != board.left || lastKnownBoard.top != board.top
+                    || lastKnownBoard.side != board.side) {
+                DebugLog.add("board at " + board.left + "," + board.top + " side " + board.side
+                        + " (capture " + captureW + "x" + captureH + ")");
+            }
             lastKnownBoard = board;
             Rect screenBounds = boardBoundsOnScreen(board);
             OverlayService.setBoardBounds(screenBounds);
+            // The capture sees our own panel: keep it off the board or pieces get hidden.
+            FloatingPanel fp = OverlayService.panel();
+            if (fp != null) fp.keepOffBoard(screenBounds);
 
             if (!engineReady) {
                 panelStatus("Board found · waiting for engine");
@@ -365,11 +428,12 @@ public class ScreenCaptureService extends Service {
                 lastEngineFen = "";
                 candidateGrid = null;
                 candidateRepeats = 0;
-                panelStatus("Calibrated · you play " + userSide);
+                panelStatus(engineLabel() + " · calibrated · you play " + userSide);
                 handleStablePosition(board);
                 return;
             }
 
+            frameKept = true;                 // a real board frame: idleTick() may look at it again
             char[][] grid = classifier.classifyBoard(bmp, board);
             if (grid == null) return;
 
@@ -402,6 +466,10 @@ public class ScreenCaptureService extends Service {
             ChessRules.Explained played = explainChange(grid);
             if (played != null) {
                 ChessRules.State next = played.end;
+                StringBuilder mv = new StringBuilder();
+                for (int i = 0; i < played.moves.size(); i++)
+                    mv.append(ChessRules.san(played.before.get(i), played.moves.get(i))).append(' ');
+                DebugLog.add("followed: " + mv.toString().trim() + " -> " + ChessRules.toFen(next));
                 recordMoves(played);
                 tracked = next;
                 turnKnown = true;
@@ -415,6 +483,8 @@ public class ScreenCaptureService extends Service {
             }
 
             if (candidateRepeats >= RESYNC_AFTER) {
+                DebugLog.add("UNEXPLAINED change: tracked=" + ChessRules.toFen(tracked)
+                        + "  screen=" + new String(ChessRules.fromGrid(grid, whiteAtBottom())));
                 if (resyncFromScreen(grid, bmp, board)) {
                     handleStablePosition(board);
                 } else {
@@ -423,13 +493,6 @@ public class ScreenCaptureService extends Service {
             } else {
                 panelStatus("Unclear change…");
             }
-        } catch (Exception e) {
-            Log.w(TAG, "loop iter failed: " + e.getMessage(), e);
-        } finally {
-            if (bmp != null && !bmp.isRecycled()) bmp.recycle();
-            if (img != null) try { img.close(); } catch (Exception ignored) {}
-            busy = false;
-        }
     }
 
     /**
@@ -470,30 +533,112 @@ public class ScreenCaptureService extends Service {
         }
     }
 
+    /**
+     * Stockfish is a separate process that can die: start it again. Carballo is plain Java and
+     * stays healthy, so when Stockfish cannot come back the session simply continues on Carballo.
+     */
     private void restartEngine() {
         if (destroyed) return;
-        if (usingBuiltin) { engineReady = true; return; }      // nothing to restart
         HybridEngine h = engine instanceof HybridEngine ? (HybridEngine) engine : null;
+        if (h == null || !h.hasStockfish()) { engineReady = true; return; }
         engineReady = false;
         try {
             StockfishEngine sf = new StockfishEngine();
             sf.start(getApplicationContext());
-            if (h != null) h.setPrimary(sf); else engine = new HybridEngine(sf);
+            h.setStockfish(sf);
             engineReady = true;
-            panelStatus("Engine restarted");
+            panelStatus("Stockfish restarted");
         } catch (Throwable e) {
-            Log.e(TAG, "Stockfish restart failed, using built-in engine only", e);
-            if (h != null) h.setPrimary(null); else engine = new HybridEngine(null);
-            usingBuiltin = true;
-            engineReady = true;
-            panelStatus("Built-in engine");
+            Log.e(TAG, "Stockfish restart failed, continuing on Carballo", e);
+            DebugLog.add("Stockfish restart failed: " + e);
+            switchedToCarballoBecauseStockfishFailed(h);
         }
+    }
+
+    private void switchedToCarballoBecauseStockfishFailed(HybridEngine h) {
+        h.setStockfish(null);
+        Prefs.setEngine(getApplicationContext(), Prefs.ENGINE_CARBALLO);
+        FloatingPanel p = OverlayService.panel();
+        if (p != null) p.setEngine(Prefs.ENGINE_CARBALLO);
+        engineReady = true;
+        panelStatus("Carballo ready (Stockfish failed) · you play " + userSide);
+    }
+
+    /**
+     * Start the engine chosen on the main screen. Carballo (pure Java) is always created: it gives the
+     * instant first arrow, backs Stockfish up, and IS the engine when the user picks Carballo.
+     */
+    private void startChosenEngine() {
+        String choice = Prefs.engine(getApplicationContext());
+        try {
+            carballo = new CarballoEngine(32);
+        } catch (Throwable t) {
+            Log.e(TAG, "Carballo failed to start", t);
+            DebugLog.add("Carballo failed to start: " + t);
+            engineReady = false;
+            panelStatus("Engine error: " + t.getMessage());
+            return;
+        }
+        HybridEngine h = new HybridEngine(carballo, null);
+        engine = h;
+        if (Prefs.ENGINE_STOCKFISH.equals(choice)) {
+            try {
+                StockfishEngine sf = new StockfishEngine();
+                sf.start(getApplicationContext());
+                h.setStockfish(sf);
+            } catch (Throwable e) {
+                Log.w(TAG, "Stockfish unavailable, using Carballo: " + e.getMessage());
+                DebugLog.add("Stockfish unavailable: " + e.getMessage());
+                Prefs.setEngine(getApplicationContext(), Prefs.ENGINE_CARBALLO);
+                FloatingPanel p = OverlayService.panel();
+                if (p != null) p.setEngine(Prefs.ENGINE_CARBALLO);
+                engineReady = true;
+                panelStatus("Carballo ready (no Stockfish) · you play " + userSide);
+                return;
+            }
+        }
+        engineReady = true;
+        panelStatus(engineLabel() + " ready · you play " + userSide);
+    }
+
+    /** Switch Stockfish <-> Carballo from the panel without restarting the capture session. */
+    private void switchEngine(String engineId) {
+        if (destroyed) return;
+        HybridEngine h = engine instanceof HybridEngine ? (HybridEngine) engine : null;
+        if (h == null) return;
+        Prefs.setEngine(getApplicationContext(), engineId);
+        abortEngine();
+        panelStatus("Switching to " + engineLabel(engineId) + "…");
+        if (Prefs.ENGINE_CARBALLO.equals(engineId)) {
+            h.setStockfish(null);                         // stops the Stockfish process
+        } else {
+            try {
+                StockfishEngine sf = new StockfishEngine();
+                sf.start(getApplicationContext());
+                h.setStockfish(sf);
+            } catch (Throwable e) {
+                Log.w(TAG, "switch to Stockfish failed: " + e.getMessage());
+                DebugLog.add("switch to Stockfish failed: " + e.getMessage());
+                switchedToCarballoBecauseStockfishFailed(h);
+                return;
+            }
+        }
+        lastEngineFen = "";                               // think again about the position on screen
+        lastDisplayedArrowFen = "";
+        OverlayService.clearArrowsOnly();
+        panelStatus(engineLabel(engineId) + " ready · you play " + userSide);
+    }
+
+    private String engineLabel() { return engineLabel(Prefs.engine(getApplicationContext())); }
+
+    private static String engineLabel(String id) {
+        return Prefs.ENGINE_CARBALLO.equals(id) ? "Carballo" : "Stockfish";
     }
 
     /** Stop a running search: the screen changed, its answer would be thrown away anyway. */
     private void abortEngine() {
         Engine e = engine;
-        if (e != null && engineBusy) e.abortSearch();
+        if (e != null && engineBusy) { searchAborted = true; e.abortSearch(); }
     }
 
     private void startGameRecord(ChessRules.State from) {
@@ -550,18 +695,18 @@ public class ScreenCaptureService extends Service {
             turnKnown = true;
             startGameRecord(tracked);
             lastEngineFen = "";
-            panelStatus("Your turn (assumed — nothing moved)");
+            panelStatus(engineLabel() + " · your turn (assumed)");
         }
         if (userToMove()) {
             if (!ChessRules.toFen(tracked).equals(lastEngineFen)) {
                 queryEngineAndRender(board);
             } else {
                 repushCurrentArrows(board);
-                panelStatus("Your turn — ready");
+                panelStatus(engineLabel() + " · your turn");
             }
         } else {
             dropArrows();
-            panelEval("");
+            panelClearResult();
             panelStatus((tracked.whiteToMove ? Side.WHITE : Side.BLACK) + "'s turn — waiting");
         }
     }
@@ -661,7 +806,7 @@ public class ScreenCaptureService extends Service {
             return;
         }
         if (engineBusy) {
-            panelStatus("Analyzing…");
+            panelStatus(engineLabel() + " · analyzing…");
             return;
         }
         lastEngineFen = fen;
@@ -675,9 +820,13 @@ public class ScreenCaptureService extends Service {
         final String oppSnap = lastOppMove;
         final ChessRules.State stateSnap = tracked;
         final Engine engSnap = engine;
-        final int think = Prefs.thinkMs(getApplicationContext());
+        int thinkMs = Prefs.thinkMs(getApplicationContext());
+        // Pure-Java Carballo benefits from a little extra wall time compared with native Stockfish
+        if (Prefs.ENGINE_CARBALLO.equals(Prefs.engine(getApplicationContext()))) thinkMs = Math.min(4500, thinkMs + 350);
+        final int think = thinkMs;
         final int multiPv = 1;                      // locked: single best move
-        panelStatus("Analyzing… " + think + " ms");
+        panelStatus(engineLabel() + " · analyzing… " + think + " ms");
+        searchAborted = false;
         engineBusy = true;
         engineHandler.post(() -> {
             try {
@@ -685,14 +834,15 @@ public class ScreenCaptureService extends Service {
                 List<Pv> pvs;
                 if (engSnap instanceof HybridEngine) {
                     HybridEngine hy = (HybridEngine) engSnap;
-                    // quick built-in answer first (arrow within ~0.15 s), Stockfish replaces it
+                    // quick Carballo answer first (arrow within ~0.2 s), the main engine replaces it
                     pvs = hy.topMoves(baseSnap, movesSnap, think, multiPv, quick -> {
                         if (worker != null) worker.post(() -> showEngineResult(quick, fenSnap, boardSnap,
-                                stateSnap, oppSnap, "quick · refining…", false));
+                                stateSnap, oppSnap, "Carballo quick · refining…", false));
                     });
-                    Exception pe = hy.takePrimaryError();
+                    Exception pe = hy.takeStockfishError();
                     if (pe != null && !destroyed) {
-                        Log.w(TAG, "Stockfish failed, built-in answer used", pe);
+                        Log.w(TAG, "Stockfish failed, Carballo answer used", pe);
+                        DebugLog.add("Stockfish failed: " + pe);
                         restartEngine();
                     }
                 } else {
@@ -701,7 +851,8 @@ public class ScreenCaptureService extends Service {
                 final long dt = System.currentTimeMillis() - t0;
                 if (pvs == null || pvs.isEmpty()) {
                     lastEngineFen = "";
-                    panelStatus("No legal move (mate / stalemate / bad read)");
+                    // an aborted search returns nothing on purpose: the position changed, not an error
+                    if (!searchAborted) panelStatus("No legal move (mate / stalemate / bad read)");
                     return;
                 }
                 final List<Pv> fin = pvs;
@@ -709,8 +860,9 @@ public class ScreenCaptureService extends Service {
                         stateSnap, oppSnap, engSnap.name() + " " + dt + " ms", true));
             } catch (Exception e) {
                 Log.w(TAG, "engine query failed", e);
+                DebugLog.add("engine error: " + e);
                 lastEngineFen = "";           // otherwise this position is never retried
-                if (!destroyed) {
+                if (!destroyed && !searchAborted) {
                     panelStatus("Engine error — restarting engine");
                     restartEngine();
                 }
@@ -734,14 +886,16 @@ public class ScreenCaptureService extends Service {
         OverlayService.pushArrows(currentArrows, boardBoundsOnScreen(
                 lastKnownBoard != null ? lastKnownBoard : boardSnap));
         Pv best = pvs.get(0);
+        DebugLog.add("engine " + label + ": " + best.uci + " " + (best.mate ? "mate" : "cp") + " " + best.cp);
         String evalStr = best.mate
                 ? (best.cp > 0 ? "mate in " : "mated in ") + Math.abs(plyToMate(best.cp))
                 : String.format("%+.2f", best.cp / 100.0);
         String san = "";
         ChessRules.Move bm = ChessRules.parseUci(stateSnap, best.uci);
         if (bm != null) san = ChessRules.san(stateSnap, bm) + "  ";
-        panelEval((oppSnap.isEmpty() ? "" : "Opponent played " + oppSnap + "\n")
-                + "YOU (" + userSide + ") " + san + formatUci(best.uci) + "  " + evalStr);
+        int sign = best.mate ? (best.cp > 0 ? 1 : -1) : (best.cp > 30 ? 1 : (best.cp < -30 ? -1 : 0));
+        FloatingPanel fp = OverlayService.panel();
+        if (fp != null) fp.setResult(oppSnap, san.trim(), formatUci(best.uci), evalStr, sign);
         panelStatus((isFinal ? "Your turn · " : "Your turn · ") + label);
     }
 
@@ -833,13 +987,14 @@ public class ScreenCaptureService extends Service {
     }
 
     private void panelStatus(String s) {
+        DebugLog.add("status: " + s);
         FloatingPanel p = OverlayService.panel();
         if (p != null) p.setStatus(s);
     }
 
-    private void panelEval(String s) {
+    private void panelClearResult() {
         FloatingPanel p = OverlayService.panel();
-        if (p != null) p.setEval(s);
+        if (p != null) p.clearResult();
     }
 
     private void setupVirtualDisplay() {

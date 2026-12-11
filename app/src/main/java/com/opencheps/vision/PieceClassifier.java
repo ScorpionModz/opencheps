@@ -145,19 +145,73 @@ public class PieceClassifier {
         if (samples == null) return false;
 
         // 1) occupancy = the busiest squares (a known position has exactly pieceCount pieces)
+        //
+        // Flat 2D themes (e.g. Checkmate) have weaker edges than 3D pieces, so the old
+        // 1.6x gap between the weakest "piece" and strongest "empty" rejected valid boards.
+        // We now:
+        //   a) score squares by edge + contrast vs board median (pieces stand out either way)
+        //   b) accept a softer gap (1.20x), or the largest relative gap near the cut
+        //   c) for the classic 32-piece start, prefer the outer ranks pattern if ranked cut is weak
         Integer[] order = new Integer[64];
         for (int i = 0; i < 64; i++) order[i] = i;
         final SquareSampler.Sample[] sm = samples;
-        Arrays.sort(order, (a, b) -> Float.compare(sm[b].edgeEnergy, sm[a].edgeEnergy));
-        float eLast = samples[order[pieceCount - 1]].edgeEnergy;   // weakest "piece"
-        float eNext = samples[order[pieceCount]].edgeEnergy;       // strongest "empty"
-        if (eLast < eNext * 1.6f + 0.01f) {
-            bootstrapFailure = "can't find " + pieceCount + " pieces (board partly covered?)";
-            Log.i(TAG, "bootstrap reject: eLast=" + eLast + " eNext=" + eNext);
+        float[] occScore = new float[64];
+        float medLum = 0;
+        for (int i = 0; i < 64; i++) medLum += sm[i].meanLum;
+        medLum /= 64f;
+        for (int i = 0; i < 64; i++) {
+            // Contrast vs board median helps flat pieces that have low edge energy
+            float contrast = Math.abs(sm[i].meanLum - medLum);
+            occScore[i] = sm[i].edgeEnergy + 0.35f * contrast;
+        }
+        Arrays.sort(order, (a, b) -> Float.compare(occScore[b], occScore[a]));
+        float eLast = occScore[order[pieceCount - 1]];   // weakest "piece"
+        float eNext = occScore[order[pieceCount]];       // strongest "empty"
+
+        // Soft gap, or largest relative gap within ±4 of the expected cut
+        float gapRatio = eNext > 1e-6f ? eLast / eNext : 99f;
+        int cut = pieceCount;
+        float bestGap = gapRatio;
+        for (int k = Math.max(pieceCount - 4, 8); k <= Math.min(pieceCount + 4, 56); k++) {
+            float hi = occScore[order[k - 1]];
+            float lo = occScore[order[k]];
+            float r = lo > 1e-6f ? hi / lo : 99f;
+            if (r > bestGap) { bestGap = r; cut = k; }
+        }
+        boolean gapOk = bestGap >= 1.20f || (eLast > eNext + 0.015f);
+
+        boolean[] occ = new boolean[64];
+        if (gapOk) {
+            for (int i = 0; i < pieceCount; i++) occ[order[i]] = true;
+        } else if (pieceCount == 32) {
+            // Fallback for start position: outer two ranks are always occupied (both orientations)
+            Log.i(TAG, "bootstrap soft-fallback outer ranks: eLast=" + eLast + " eNext=" + eNext
+                    + " gap=" + bestGap);
+            for (int r : new int[]{0, 1, 6, 7})
+                for (int f = 0; f < 8; f++) occ[r * 8 + f] = true;
+            // Require those ranks to look busier than the middle on average
+            float outer = 0, mid = 0; int no = 0, nm = 0;
+            for (int i = 0; i < 64; i++) {
+                int r = i / 8;
+                if (r <= 1 || r >= 6) { outer += occScore[i]; no++; }
+                else { mid += occScore[i]; nm++; }
+            }
+            outer /= Math.max(1, no); mid /= Math.max(1, nm);
+            if (outer < mid * 1.05f + 0.005f) {
+                bootstrapFailure = String.format(
+                        "can't find %d pieces · eLast=%.3f gap=%.2f (cover/theme?)",
+                        pieceCount, eLast, bestGap);
+                Log.i(TAG, "bootstrap reject: outer=" + outer + " mid=" + mid
+                        + " eLast=" + eLast + " eNext=" + eNext + " gap=" + bestGap);
+                return false;
+            }
+        } else {
+            bootstrapFailure = String.format(
+                    "can't find %d pieces · eLast=%.3f gap=%.2f (cover/theme?)",
+                    pieceCount, eLast, bestGap);
+            Log.i(TAG, "bootstrap reject: eLast=" + eLast + " eNext=" + eNext + " gap=" + bestGap);
             return false;
         }
-        boolean[] occ = new boolean[64];
-        for (int i = 0; i < pieceCount; i++) occ[order[i]] = true;
 
         // 2) which known position / orientation has exactly this occupancy?
         int bestHyp = -1; boolean bestFlipped = false; int found = 0;

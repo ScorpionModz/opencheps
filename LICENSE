@@ -13,3 +13,18 @@ The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+------------------------------------------------------------------------------
+Third-party: Carballo Chess Engine
+------------------------------------------------------------------------------
+The pure-Java chess engine under app/src/main/java/com/alonsoruibal/ is
+Carballo by Alberto Alonso Ruibal, licensed under the GNU General Public
+License version 3 (GPLv3).
+
+Source: https://github.com/albertoruibal/carballo
+
+When Carballo is compiled into this app, the combined binary is distributed
+under GPLv3 terms for the portions that include Carballo. The original
+OpenCheps application code remains available under the MIT license above;
+GPLv3 obligations apply to the Carballo-derived engine code and any combined
+work that links it.

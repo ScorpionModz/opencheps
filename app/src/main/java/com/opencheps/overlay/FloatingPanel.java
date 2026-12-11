@@ -2,7 +2,9 @@ package com.opencheps.overlay;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -13,26 +15,47 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 
 import com.opencheps.R;
+import com.opencheps.util.Prefs;
 import com.opencheps.util.Side;
 
+/**
+ * The small floating control panel.
+ *
+ * It must NEVER sit on the chess board: the screen capture sees overlays too, so a panel over the
+ * board hides pieces and calibration / tracking fail ("can't find 32 pieces"). {@link #keepOffBoard}
+ * therefore moves it above or below the board whenever they overlap (and shrinks it to a bubble when
+ * there is no room), and the card has a fixed width so it always fits the screen.
+ */
 public class FloatingPanel {
-
-    private final Context ctx;
-    private final WindowManager wm;
-    private View root;
-    private WindowManager.LayoutParams lp;
-    private TextView statusTv, evalTv, sideWhiteTv, sideBlackTv;
-    private ImageButton toggleBtn;
-    private boolean paused = false;
-    private Side userSide = Side.WHITE;
-    private int screenW, screenH;
 
     public interface Listener {
         void onPauseToggle(boolean paused);
         void onStop();
         void onRecalibrate();
         void onSideChange(Side newSide);
+        /** The user tapped STOCKFISH or CARBALLO on the panel (switch engines mid-session). */
+        void onEngineChange(String engineId);
     }
+
+    /** Colour of the status dot. */
+    private static final int OK = 0xFF34D399, WARN = 0xFFFBBF24, BAD = 0xFFF87171, IDLE = 0xFF7487A5;
+
+    private final Context ctx;
+    private final WindowManager wm;
+    private View root, card, bubble, dot, bubbleDot, resultBox;
+    private WindowManager.LayoutParams lp;
+    private TextView statusTv, evalTv, moveTv, squaresTv, oppTv, bubbleMove, sideWhiteTv, sideBlackTv;
+    private TextView engSfTv, engCbTv;
+    private String engineId = Prefs.ENGINE_STOCKFISH;
+    private View bubbleIcon;
+    private ImageButton toggleBtn;
+    private boolean paused = false;
+    private boolean collapsed = false;
+    private boolean dragging = false;
+    private boolean userCollapsed = false;       // the user chose the bubble (do not auto-expand)
+    private Side userSide = Side.WHITE;
+    private int screenW, screenH;
+    private Rect lastBoard;
     private Listener listener;
 
     public FloatingPanel(Context ctx) {
@@ -42,37 +65,49 @@ public class FloatingPanel {
 
     public void setListener(Listener l) { this.listener = l; }
 
+    private int dp(float v) { return Math.round(v * ctx.getResources().getDisplayMetrics().density); }
+
     @SuppressLint("ClickableViewAccessibility")
     public void attach() {
         if (root != null) return;
         root = LayoutInflater.from(ctx).inflate(R.layout.floating_panel, null);
+        card        = root.findViewById(R.id.panelCard);
+        bubble      = root.findViewById(R.id.panelBubble);
+        dot         = root.findViewById(R.id.panelDot);
+        bubbleDot   = root.findViewById(R.id.panelBubbleDot);
+        bubbleIcon  = root.findViewById(R.id.panelBubbleIcon);
+        bubbleMove  = root.findViewById(R.id.panelBubbleMove);
+        resultBox   = root.findViewById(R.id.panelResult);
         statusTv    = root.findViewById(R.id.panelStatus);
         evalTv      = root.findViewById(R.id.panelEval);
+        moveTv      = root.findViewById(R.id.panelMove);
+        squaresTv   = root.findViewById(R.id.panelSquares);
+        oppTv       = root.findViewById(R.id.panelOpp);
         sideWhiteTv = root.findViewById(R.id.sideWhite);
         sideBlackTv = root.findViewById(R.id.sideBlack);
+        engSfTv     = root.findViewById(R.id.engineStockfishPill);
+        engCbTv     = root.findViewById(R.id.engineCarballoPill);
         toggleBtn   = root.findViewById(R.id.panelToggle);
         ImageButton stopBtn  = root.findViewById(R.id.panelStop);
         ImageButton recalBtn = root.findViewById(R.id.panelRecal);
+        ImageButton minBtn   = root.findViewById(R.id.panelCollapse);
 
         toggleBtn.setOnClickListener(v -> {
             paused = !paused;
-            toggleBtn.setImageResource(paused
-                    ? android.R.drawable.ic_media_play
-                    : android.R.drawable.ic_media_pause);
-            toggleBtn.setBackgroundResource(paused
-                    ? R.drawable.panel_btn_alt
-                    : R.drawable.panel_btn);
-            toggleBtn.setColorFilter(paused ? 0xFF4ADE80 : 0xFF052E16);
+            toggleBtn.setImageResource(paused ? R.drawable.ic_play : R.drawable.ic_pause);
+            toggleBtn.setBackgroundResource(paused ? R.drawable.panel_btn_alt : R.drawable.panel_btn);
+            toggleBtn.setColorFilter(paused ? 0xFF34D399 : 0xFF04281C);
+            if (paused) setStatus("Paused");
             if (listener != null) listener.onPauseToggle(paused);
         });
-        stopBtn.setOnClickListener(v -> {
-            if (listener != null) listener.onStop();
-        });
-        recalBtn.setOnClickListener(v -> {
-            if (listener != null) listener.onRecalibrate();
-        });
+        stopBtn.setOnClickListener(v -> { if (listener != null) listener.onStop(); });
+        recalBtn.setOnClickListener(v -> { if (listener != null) listener.onRecalibrate(); });
+        minBtn.setOnClickListener(v -> { userCollapsed = true; setCollapsed(true); });
+        bubble.setOnClickListener(v -> { userCollapsed = false; setCollapsed(false); });
         sideWhiteTv.setOnClickListener(v -> chooseSide(Side.WHITE));
         sideBlackTv.setOnClickListener(v -> chooseSide(Side.BLACK));
+        if (engSfTv != null) engSfTv.setOnClickListener(v -> chooseEngine(Prefs.ENGINE_STOCKFISH));
+        if (engCbTv != null) engCbTv.setOnClickListener(v -> chooseEngine(Prefs.ENGINE_CARBALLO));
 
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -86,22 +121,20 @@ public class FloatingPanel {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = 16;
-        lp.y = 80;
+        lp.x = dp(12);
+        lp.y = dp(56);          // under the status bar until the board is known
 
-        root.setOnTouchListener(new View.OnTouchListener() {
-            float dx, dy; int sx, sy; boolean dragging;
+        // drag by touching anywhere that is not a button
+        View.OnTouchListener drag = new View.OnTouchListener() {
+            float dx, dy; int sx, sy; boolean moved;
             @Override public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        dx = e.getRawX(); dy = e.getRawY();
-                        sx = lp.x; sy = lp.y;
-                        dragging = false;
+                        dx = e.getRawX(); dy = e.getRawY(); sx = lp.x; sy = lp.y; moved = false;
                         return false;
                     case MotionEvent.ACTION_MOVE:
-                        float dist = (float) Math.hypot(e.getRawX() - dx, e.getRawY() - dy);
-                        if (dist > 16) {
-                            dragging = true;
+                        if (Math.hypot(e.getRawX() - dx, e.getRawY() - dy) > dp(8)) {
+                            moved = true; dragging = true;
                             lp.x = sx + (int) (e.getRawX() - dx);
                             lp.y = sy + (int) (e.getRawY() - dy);
                             try { wm.updateViewLayout(root, lp); } catch (Exception ignored) {}
@@ -110,16 +143,95 @@ public class FloatingPanel {
                         return false;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        return dragging;
+                        boolean consumed = moved;
+                        if (dragging) {
+                            dragging = false;
+                            // a panel dropped on the board would blind the app: move it off again
+                            root.postDelayed(FloatingPanel.this::applyDock, 400);
+                        }
+                        return consumed;
                     default:
                         return false;
                 }
             }
-        });
+        };
+        root.setOnTouchListener(drag);
+        bubble.setOnTouchListener(drag);
 
         try { wm.addView(root, lp); } catch (Exception ignored) {}
         renderSideToggle();
+        renderEngineToggle();
+        setStatus("Starting…");
     }
+
+    // ------------------------------------------------------------------ placement
+
+    /** Tell the panel how big the screen is and put it in a safe starting spot (not over the board). */
+    public void placeInitial(int screenWidth, int screenHeight) {
+        this.screenW = screenWidth;
+        this.screenH = screenHeight;
+        if (root == null) return;
+        root.post(this::applyDock);
+    }
+
+    /** Called with the board's rectangle (screen pixels) every time the board is located. */
+    public void keepOffBoard(final Rect board) {
+        if (root == null || board == null) return;
+        lastBoard = new Rect(board);
+        root.post(this::applyDock);
+    }
+
+    private void applyDock() {
+        if (root == null || lp == null || dragging) return;
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0) { root.postDelayed(this::applyDock, 120); return; }
+        int sw = screenW > 0 ? screenW : ctx.getResources().getDisplayMetrics().widthPixels;
+        int sh = screenH > 0 ? screenH : ctx.getResources().getDisplayMetrics().heightPixels;
+        int m = dp(8), top = dp(28);          // keep clear of the status bar / notch
+
+        int x = Math.max(m, Math.min(lp.x, sw - w - m));          // never off the screen sideways
+        int y = Math.max(top, Math.min(lp.y, sh - h - m));
+        if (lastBoard != null) {
+            Rect board = new Rect(lastBoard);
+            board.inset(-dp(4), -dp(4));
+            Rect me = new Rect(x, y, x + w, y + h);
+            if (Rect.intersects(me, board)) {
+                int above = board.top - top - m, below = sh - board.bottom - m;
+                if (above >= h && above >= below) {
+                    y = board.top - h - m;
+                } else if (below >= h) {
+                    y = board.bottom + m;
+                } else if (above >= h) {
+                    y = board.top - h - m;
+                } else if (!collapsed) {
+                    setCollapsed(true);          // no room for the card: shrink to the bubble, then re-dock
+                    return;
+                } else {
+                    y = above >= below ? Math.max(top, board.top - h - m) : Math.min(sh - h - m, board.bottom + m);
+                }
+            } else if (collapsed && !userCollapsed) {
+                // there is room again (e.g. the board moved): bring the card back
+                int need = dp(270);
+                if (board.top - top - m >= need || sh - board.bottom - m >= need) { setCollapsed(false); return; }
+            }
+        }
+        if (x != lp.x || y != lp.y) {
+            lp.x = x; lp.y = y;
+            try { wm.updateViewLayout(root, lp); } catch (Exception ignored) {}
+        }
+    }
+
+    private void setCollapsed(boolean c) {
+        collapsed = c;
+        if (root == null) return;
+        root.post(() -> {
+            card.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+            bubble.setVisibility(collapsed ? View.VISIBLE : View.GONE);
+            root.post(this::applyDock);
+        });
+    }
+
+    // ------------------------------------------------------------------ content
 
     private void chooseSide(Side s) {
         if (s == userSide) return;
@@ -133,16 +245,62 @@ public class FloatingPanel {
         sideWhiteTv.post(() -> {
             if (userSide == Side.WHITE) {
                 sideWhiteTv.setBackgroundResource(R.drawable.pill_white);
-                sideWhiteTv.setTextColor(0xFF171717);
+                sideWhiteTv.setTextColor(0xFF0B1424);
                 sideBlackTv.setBackgroundResource(R.drawable.pill_unselected);
-                sideBlackTv.setTextColor(0xFFA3A3A3);
+                sideBlackTv.setTextColor(0xFF9FB0C9);
             } else {
                 sideBlackTv.setBackgroundResource(R.drawable.pill_black);
-                sideBlackTv.setTextColor(0xFFF5F5F5);
+                sideBlackTv.setTextColor(0xFFF1F5FB);
                 sideWhiteTv.setBackgroundResource(R.drawable.pill_unselected);
-                sideWhiteTv.setTextColor(0xFFA3A3A3);
+                sideWhiteTv.setTextColor(0xFF9FB0C9);
             }
         });
+    }
+
+    private void chooseEngine(String id) {
+        if (id == null || id.equals(engineId)) return;
+        engineId = id;
+        renderEngineToggle();
+        if (listener != null) listener.onEngineChange(id);
+    }
+
+    private void renderEngineToggle() {
+        if (engSfTv == null || engCbTv == null) return;
+        engSfTv.post(() -> {
+            boolean sf = Prefs.ENGINE_STOCKFISH.equals(engineId);
+            engSfTv.setBackgroundResource(sf ? R.drawable.pill_white : R.drawable.pill_unselected);
+            engSfTv.setTextColor(sf ? 0xFF0B1424 : 0xFF9FB0C9);
+            engCbTv.setBackgroundResource(sf ? R.drawable.pill_unselected : R.drawable.pill_white);
+            engCbTv.setTextColor(sf ? 0xFF9FB0C9 : 0xFF0B1424);
+        });
+    }
+
+    /** Show which engine is selected (also called by the service when it has to fall back). */
+    public void setEngine(String id) {
+        if (id == null) return;
+        engineId = Prefs.ENGINE_CARBALLO.equals(id) ? Prefs.ENGINE_CARBALLO : Prefs.ENGINE_STOCKFISH;
+        renderEngineToggle();
+    }
+
+    /** Could the panel be on top of the board right now (or is the board still unknown)? */
+    public boolean mayCoverBoard() {
+        if (root == null || lp == null) return false;
+        Rect board = lastBoard;
+        if (board == null) return true;                       // board not found yet: be safe
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0) return true;
+        return Rect.intersects(new Rect(lp.x, lp.y, lp.x + w, lp.y + h), board);
+    }
+
+    /**
+     * Main thread: make the panel invisible for a moment so the screen capture does not see it.
+     * Only done when it could actually be over the board - a panel parked off the board stays put
+     * (hiding it on every clean frame would make it flicker).
+     */
+    public void setCaptureHiddenNow(boolean hidden) {
+        if (root == null) return;
+        if (hidden && !mayCoverBoard()) return;
+        root.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
     }
 
     public void setUserSide(Side s) {
@@ -150,27 +308,87 @@ public class FloatingPanel {
         renderSideToggle();
     }
 
-    public void placeBottomLeft(int screenWidth, int screenHeight) {
-        this.screenW = screenWidth;
-        this.screenH = screenHeight;
-        if (root == null || lp == null) return;
+    public boolean isPaused() { return paused; }
+
+    /** Dot colour for a status text: green = working, amber = waiting / calibrating, red = problem. */
+    static int toneFor(String s) {
+        if (s == null) return IDLE;
+        String t = s.toLowerCase();
+        if (t.contains("error") || t.contains("lost") || t.contains("illegal") || t.contains("invalid")
+                || t.contains("unclear") || t.contains("no legal") || t.contains("flip board")) return BAD;
+        if (t.startsWith("calibrate") || t.contains("show the starting") || t.contains("looking")
+                || t.contains("waiting") || t.contains("saw change") || t.contains("unclear change")
+                || t.contains("analyzing") || t.contains("checking") || t.contains("starting")
+                || t.contains("recalibrating") || t.contains("paused") || t.contains("opponent")
+                || t.contains("turn —")) return WARN;
+        if (t.contains("your turn") || t.contains("calibrated") || t.contains("ready") || t.contains("re-synced")
+                || t.contains("resumed") || t.contains("restarted")) return OK;
+        return IDLE;
+    }
+
+    private void paintDots(int color) {
+        ColorStateList c = ColorStateList.valueOf(color);
+        if (dot != null) dot.setBackgroundTintList(c);
+        if (bubbleDot != null) bubbleDot.setBackgroundTintList(c);
+    }
+
+    public void setStatus(final String s) {
+        if (root == null) return;
         root.post(() -> {
-            int h = root.getHeight();
-            if (h <= 0) h = 180;
-            lp.x = 16;
-            lp.y = Math.max(40, screenHeight - h - 200);
-            try { wm.updateViewLayout(root, lp); } catch (Exception ignored) {}
+            if (statusTv != null) statusTv.setText(s == null ? "" : s);
+            paintDots(toneFor(s));
         });
     }
 
-    public boolean isPaused() { return paused; }
-
-    public void setStatus(String s) {
-        if (statusTv != null) statusTv.post(() -> statusTv.setText(s));
+    /**
+     * Show the opponent's last move and YOUR best move.
+     * @param evalSign >0 good for you, <0 bad for you, 0 equal (colours the evaluation pill)
+     */
+    public void setResult(final String opponent, final String san, final String squares,
+                          final String eval, final int evalSign) {
+        if (root == null) return;
+        root.post(() -> {
+            if (oppTv != null) {
+                boolean has = opponent != null && !opponent.isEmpty();
+                oppTv.setVisibility(has ? View.VISIBLE : View.GONE);
+                oppTv.setText(has ? "Opponent played " + opponent : "");
+            }
+            if (moveTv != null) moveTv.setText(san == null || san.isEmpty() ? "—" : san);
+            if (squaresTv != null) squaresTv.setText(squares == null ? "" : squares);
+            if (evalTv != null) {
+                evalTv.setText(eval == null ? "" : eval);
+                evalTv.setTextColor(evalSign > 0 ? OK : (evalSign < 0 ? BAD : WARN));
+            }
+            if (resultBox != null) resultBox.setVisibility(View.VISIBLE);
+            if (bubbleMove != null && bubbleIcon != null) {
+                bubbleMove.setText(san == null ? "" : san);
+                bubbleMove.setVisibility(san == null || san.isEmpty() ? View.GONE : View.VISIBLE);
+                bubbleIcon.setVisibility(san == null || san.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+            root.post(this::applyDock);
+        });
     }
 
-    public void setEval(String s) {
-        if (evalTv != null) evalTv.post(() -> evalTv.setText(s == null ? "" : s));
+    public void clearResult() {
+        if (root == null) return;
+        root.post(() -> {
+            if (resultBox != null) resultBox.setVisibility(View.GONE);
+            if (bubbleMove != null && bubbleIcon != null) {
+                bubbleMove.setVisibility(View.GONE);
+                bubbleIcon.setVisibility(View.VISIBLE);
+            }
+            root.post(this::applyDock);
+        });
+    }
+
+    /** Older callers: free text for the evaluation pill (and show the result box). */
+    public void setEval(final String s) {
+        if (s == null || s.isEmpty()) { clearResult(); return; }
+        if (root == null) return;
+        root.post(() -> {
+            if (evalTv != null) evalTv.setText(s);
+            if (resultBox != null) resultBox.setVisibility(View.VISIBLE);
+        });
     }
 
     public void detach() {

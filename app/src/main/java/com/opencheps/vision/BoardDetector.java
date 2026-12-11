@@ -33,6 +33,7 @@ public class BoardDetector {
     private static final String TAG = "OC/Detector";
     private static final double ACCEPT_THRESHOLD = 18.0;
     private static final double TRACK_THRESHOLD  = 30.0;
+    private static final int    HYSTERESIS_PX    = 2;
 
     public static Board locate(Bitmap src) { return locate(src, null); }
 
@@ -63,14 +64,30 @@ public class BoardDetector {
         }
 
         // ---- tracking fast path ------------------------------------------------
-        if (hint != null && hint.side > 0) {
-            Candidate c = climb(ii, Wp, W, H,
-                    new Candidate(hint.left, hint.top, hint.side,
-                            score(ii, Wp, W, H, hint.left, hint.top, hint.side)),
-                    Math.max(4, hint.side / 16));
+        // The board almost never moves during a game: align straight from the previous board
+        // (no hill-climb first - that used to wander several pixels on the flat checker score and
+        // start the alignment from a wrong place), keep the previous board when the new estimate is
+        // within a pixel or two, and only if that does not look like a board any more fall back to
+        // the climb from the hint and, last, the full search.
+        if (hint != null && hint.side > 0 && hint.left >= 0 && hint.top >= 0
+                && hint.left + hint.side <= W && hint.top + hint.side <= H) {
+            Candidate start = new Candidate(hint.left, hint.top, hint.side,
+                    score(ii, Wp, W, H, hint.left, hint.top, hint.side));
+            Candidate direct = alignBest(ii, Wp, W, H, gray, start);
+            Candidate c = direct;
+            if (c.score < TRACK_THRESHOLD) {
+                c = climb(ii, Wp, W, H, start, Math.max(4, hint.side / 16));
+                c = c.score >= TRACK_THRESHOLD ? alignBest(ii, Wp, W, H, gray, c) : c;
+            }
             if (c.score >= TRACK_THRESHOLD) {
-                c = alignBest(ii, Wp, W, H, gray, c);
                 Log.d(TAG, "track: score=" + c.score);
+                if (Math.abs(c.x - hint.left) <= HYSTERESIS_PX && Math.abs(c.y - hint.top) <= HYSTERESIS_PX
+                        && Math.abs(c.side - hint.side) <= HYSTERESIS_PX) {
+                    // The estimate wobbles by a pixel or two with the pieces on the board. The
+                    // classifier compares per-square images, so a wobble makes unchanged pieces look
+                    // changed: keep the previous board exactly unless it really moved.
+                    return new Board(hint.left, hint.top, hint.side, c.score);
+                }
                 return new Board(c.x, c.y, c.side, c.score);
             }
         }
@@ -180,69 +197,26 @@ public class BoardDetector {
      */
     private static Candidate alignBest(long[] ii, int Wp, int W, int H, int[] gray, Candidate c) {
         Candidate p = alignByProfiles(ii, Wp, W, H, gray, c);
-        if (p != c) return alignToGridLines(ii, Wp, W, H, p);       // polish by 1-2 px
+        if (p != c) return p;                    // the periodic-edge fit is exact; do not "polish" it
         return alignToGridLines(ii, Wp, W, H, c);
     }
 
     /**
-     * Board edges give 7 evenly spaced columns (and rows) of strong light/dark transitions;
-     * piece edges are scattered. Add up the horizontal-gradient strength of every pixel column
-     * (and vertical-gradient of every row) over the board area and find the start + cell size
-     * whose 7 interior lines collect the most edge strength. Pieces cannot line up that way.
+     * Board edges give 7 evenly spaced columns (and rows) of strong light/dark transitions.
+     * Pieces are centred in their squares, so THEIR top/bottom/side edges repeat with the same
+     * period and can out-vote the grid; therefore the edge strength is only measured in the narrow
+     * margins at the left/right (for horizontal lines) and top/bottom (for vertical lines) of each
+     * square, where pieces essentially never reach. Then find the start + cell size whose 7
+     * interior lines collect the most edge strength. Done twice: the second pass places the
+     * margins using the first pass's (better) estimate.
      */
     private static Candidate alignByProfiles(long[] ii, int Wp, int W, int H, int[] gray, Candidate c) {
-        final double cell0 = c.side / 8.0;
-        final int margin = (int) Math.ceil(cell0 * 0.75);
-        int xa = Math.max(1, c.x - margin), xb = Math.min(W - 2, c.x + c.side + margin);
-        int ya = Math.max(1, c.y - margin), yb = Math.min(H - 2, c.y + c.side + margin);
-        // rows / columns the board is expected to cover (profiles are summed over these only)
-        int rowFrom = Math.max(1, c.y + (int) (cell0 * 0.1)), rowTo = Math.min(H - 2, c.y + c.side - (int) (cell0 * 0.1));
-        int colFrom = Math.max(1, c.x + (int) (cell0 * 0.1)), colTo = Math.min(W - 2, c.x + c.side - (int) (cell0 * 0.1));
-        if (rowTo <= rowFrom || colTo <= colFrom) return c;
-
-        double[] colProf = new double[W];
-        double[] rowProf = new double[H];
-        for (int y = rowFrom; y <= rowTo; y++) {
-            int base = y * W;
-            for (int x = xa; x <= xb; x++) colProf[x] += Math.abs(gray[base + x + 1] - gray[base + x - 1]);
-        }
-        for (int x = colFrom; x <= colTo; x++) {
-            for (int y = ya; y <= yb; y++) rowProf[y] += Math.abs(gray[(y + 1) * W + x] - gray[(y - 1) * W + x]);
-        }
-        // a grid line is 1-3 px wide after scaling: smooth by 3 so 1 px of rounding does not matter
-        double[] colS = smooth3(colProf, W), rowS = smooth3(rowProf, H);
-
-        double bestTotal = -1, bestCell = cell0;
-        int bestSx = c.x, bestSy = c.y;
-        double cLo = cell0 * 0.94, cHi = cell0 * 1.06;
-        for (double cell = cLo; cell <= cHi; cell += 0.25) {
-            // best start for columns
-            double bx = -1; int sx = c.x;
-            for (int s0 = (int) Math.round(c.x - cell0 * 0.6); s0 <= c.x + cell0 * 0.6; s0++) {
-                double t = 0;
-                for (int k = 1; k <= 7; k++) {
-                    int px = (int) Math.round(s0 + k * cell);
-                    if (px < 1 || px >= W - 1) { t = -1; break; }
-                    t += colS[px];
-                }
-                if (t > bx) { bx = t; sx = s0; }
-            }
-            double by = -1; int sy = c.y;
-            for (int s0 = (int) Math.round(c.y - cell0 * 0.6); s0 <= c.y + cell0 * 0.6; s0++) {
-                double t = 0;
-                for (int k = 1; k <= 7; k++) {
-                    int py = (int) Math.round(s0 + k * cell);
-                    if (py < 1 || py >= H - 1) { t = -1; break; }
-                    t += rowS[py];
-                }
-                if (t > by) { by = t; sy = s0; }
-            }
-            if (bx < 0 || by < 0) continue;
-            if (bx + by > bestTotal) { bestTotal = bx + by; bestCell = cell; bestSx = sx; bestSy = sy; }
-        }
-        if (bestTotal < 0) return c;
-        int side = (int) Math.round(bestCell * 8);
-        int x = bestSx, y = bestSy;
+        Fit f = fitProfiles(W, H, gray, c.x, c.y, c.side / 8.0, c.side / 8.0);
+        if (f == null) return c;
+        Fit f2 = fitProfiles(W, H, gray, f.x, f.y, f.cell, f.cell);
+        if (f2 != null) f = f2;
+        int side = (int) Math.round(f.cell * 8);
+        int x = f.x, y = f.y;
         if (x < 0 || y < 0 || x + side > W || y + side > H) {
             // board touching the image edge: keep it inside
             x = Math.max(0, Math.min(W - side, x)); y = Math.max(0, Math.min(H - side, y));
@@ -254,6 +228,69 @@ public class BoardDetector {
         // can even prefer the wrong one), so only refuse a result that stopped looking like a board.
         if (after < before * 0.05 || after < ACCEPT_THRESHOLD) return c;
         return new Candidate(x, y, side, after);
+    }
+
+    private static final class Fit {
+        final int x, y; final double cell;
+        Fit(int x, int y, double cell) { this.x = x; this.y = y; this.cell = cell; }
+    }
+
+    private static Fit fitProfiles(int W, int H, int[] gray, int x0, int y0, double cellX, double cellY) {
+        final double cell0 = (cellX + cellY) / 2.0;
+        final int side = (int) Math.round(cell0 * 8);
+        final int margin = (int) Math.ceil(cell0 * 0.75);
+        int xa = Math.max(1, x0 - margin), xb = Math.min(W - 2, x0 + side + margin);
+        int ya = Math.max(1, y0 - margin), yb = Math.min(H - 2, y0 + side + margin);
+        int rowFrom = Math.max(1, y0), rowTo = Math.min(H - 2, y0 + side - 1);
+        int colFrom = Math.max(1, x0), colTo = Math.min(W - 2, x0 + side - 1);
+        if (rowTo <= rowFrom || colTo <= colFrom) return null;
+
+        final double mLo = 0.03, mHi = 0.13;                    // margin = 3 %..13 % from a square's edge
+        double[] colProf = new double[W];
+        double[] rowProf = new double[H];
+        // vertical lines (x): gradient along x, only on rows inside the top/bottom margin of a cell
+        for (int y = rowFrom; y <= rowTo; y++) {
+            double fy = ((y - y0) / cell0) % 1.0;
+            if (!((fy >= mLo && fy <= mHi) || (fy >= 1 - mHi && fy <= 1 - mLo))) continue;
+            int base = y * W;
+            for (int x = xa; x <= xb; x++) colProf[x] += Math.abs(gray[base + x + 1] - gray[base + x - 1]);
+        }
+        // horizontal lines (y): gradient along y, only on columns inside the left/right margin
+        for (int x = colFrom; x <= colTo; x++) {
+            double fx = ((x - x0) / cell0) % 1.0;
+            if (!((fx >= mLo && fx <= mHi) || (fx >= 1 - mHi && fx <= 1 - mLo))) continue;
+            for (int y = ya; y <= yb; y++) rowProf[y] += Math.abs(gray[(y + 1) * W + x] - gray[(y - 1) * W + x]);
+        }
+        double[] colS = smooth3(colProf, W), rowS = smooth3(rowProf, H);
+
+        double bestTotal = -1, bestCell = cell0;
+        int bestSx = x0, bestSy = y0;
+        for (double cell = cell0 * 0.94; cell <= cell0 * 1.06; cell += 0.25) {
+            double bx = -1; int sx = x0;
+            for (int s0 = (int) Math.round(x0 - cell0 * 0.6); s0 <= x0 + cell0 * 0.6; s0++) {
+                double t = 0;
+                for (int k = 1; k <= 7; k++) {
+                    int px = (int) Math.round(s0 + k * cell);
+                    if (px < 1 || px >= W - 1) { t = -1; break; }
+                    t += colS[px];
+                }
+                if (t > bx) { bx = t; sx = s0; }
+            }
+            double by = -1; int sy = y0;
+            for (int s0 = (int) Math.round(y0 - cell0 * 0.6); s0 <= y0 + cell0 * 0.6; s0++) {
+                double t = 0;
+                for (int k = 1; k <= 7; k++) {
+                    int py = (int) Math.round(s0 + k * cell);
+                    if (py < 1 || py >= H - 1) { t = -1; break; }
+                    t += rowS[py];
+                }
+                if (t > by) { by = t; sy = s0; }
+            }
+            if (bx < 0 || by < 0) continue;
+            if (bx + by > bestTotal) { bestTotal = bx + by; bestCell = cell; bestSx = sx; bestSy = sy; }
+        }
+        if (bestTotal < 0) return null;
+        return new Fit(bestSx, bestSy, bestCell);
     }
 
     private static double[] smooth3(double[] a, int n) {

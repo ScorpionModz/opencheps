@@ -79,9 +79,12 @@ I'm being upfront here:
 
 ---
 
-## Built-in engine (when libstockfish.so is missing)
+## Engines: Stockfish and Carballo
 
-`libstockfish.so` is ~114 MB and is not committed. The CI workflow downloads it. If it is absent (local build without it) or fails to start, the app uses `BuiltinEngine`, a small Java alpha-beta engine, so you still get legal, sensible moves (it finds tactics and short mates; it is club strength, not 3000+). The panel says which engine answered. For full strength put the real binary in `jniLibs/<abi>/libstockfish.so`.
+* **Stockfish 18** (native, strongest). `libstockfish.so` is ~114 MB and is not committed; the CI workflow downloads it into the APK. A local build without it simply has no Stockfish.
+* **Carballo** (pure Java, ~2400 Elo, by Alberto Alonso Ruibal, GPLv3 - see `LICENSE`). Needs nothing extra and runs everywhere.
+
+Pick one on the main screen or with the STOCKFISH / CARBALLO pills on the floating panel (switches live). Either way Carballo is always loaded as the helper: it gives the instant first arrow (~0.15 s) while the main engine thinks, and it is the safety net if Stockfish is missing, crashes, or names a move that is not legal in the tracked position. The old hand-written built-in engine was removed in favour of Carballo.
 
 ## Stockfish 18
 
@@ -164,14 +167,18 @@ app/src/main/
 
 ---
 
+## Board theme tips
+Plain flat board + flat 2D pieces, no 3D / glossy pieces, no move animations, small or outside coordinates. The floating panel keeps itself off the board; tap the minus button to shrink it to a bubble.
+
 ## Desktop checks
 
+`bash tools/run_checks.sh` runs all of them.
+
+
 ```
-javac -d /tmp/ocg app/src/main/java/com/opencheps/engine/{Pv,Engine,BuiltinEngine}.java \
-      app/src/main/java/com/opencheps/vision/ChessRules.java tools/GameSimCheck.java
-java -cp /tmp/ocg GameSimCheck            # whole games through the tracker (args: seed games misreadRate)
+bash tools/run_checks.sh      # everything below, no Android SDK needed
 ```
-Other checks: `ChessRulesCheck`, `EngineCheck`, `StockfishProtocolCheck`, `VisionCheck` (see `CHANGES.md`).
+Checks: resources, rules (perft), Carballo adapter, whole-game tracking, HybridEngine, Stockfish protocol (fake engine), vision, detector, and a real-theme test on `tools/sample/checkmate_start.png`.
 
 ## License
 

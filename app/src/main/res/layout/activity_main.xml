@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -9,19 +8,19 @@
 
     <LinearLayout
         android:orientation="vertical"
-        android:paddingHorizontal="20dp"
-        android:paddingTop="28dp"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="26dp"
         android:paddingBottom="40dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <!-- Header -->
+        <!-- ===== Header ===== -->
         <LinearLayout
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp">
+            android:layout_marginBottom="18dp">
 
             <ImageView
                 android:src="@mipmap/ic_launcher"
@@ -41,317 +40,359 @@
                     android:textColor="@color/text_primary"
                     android:textSize="26sp"
                     android:textStyle="bold"
-                    android:letterSpacing="-0.01"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"/>
 
                 <TextView
                     android:text="@string/tagline"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/text_muted"
                     android:textSize="12sp"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"/>
+                    android:layout_height="wrap_content"/>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Status chip -->
-        <TextView
-            android:id="@+id/status"
-            android:text="@string/status_idle"
-            android:textColor="@color/accent"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:background="@drawable/pill_unselected"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="8dp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="20dp"/>
-
-        <!-- Card: Your colour -->
+        <!-- ===== Status ===== -->
         <LinearLayout
-            android:orientation="vertical"
-            android:background="@drawable/card_bg"
-            android:padding="18dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/status_card_bg"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="14dp"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp">
+            android:layout_height="wrap_content">
+
+            <View
+                android:background="@drawable/dot"
+                android:backgroundTint="@color/accent"
+                android:layout_width="10dp"
+                android:layout_height="10dp"/>
+
+            <TextView
+                android:id="@+id/status"
+                android:text="@string/status_idle"
+                android:textColor="@color/on_primary_container"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:paddingStart="12dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+
+        <!-- ===== 1. Colour ===== -->
+        <LinearLayout
+            style="@style/Card">
 
             <TextView
                 android:text="@string/section_colour"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                style="@style/CardTitle"/>
 
             <TextView
                 android:text="@string/section_colour_hint"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="14dp"/>
+                style="@style/CardHint"/>
 
             <RadioGroup
                 android:id="@+id/sideGroup"
                 android:orientation="horizontal"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp">
 
                 <RadioButton
                     android:id="@+id/sideWhite"
-                    android:text="  White"
-                    android:textColor="@color/text_primary"
+                    android:text="White"
+                    android:button="@null"
+                    android:background="@drawable/seg_bg"
+                    android:textColor="@color/seg_text"
+                    android:textStyle="bold"
                     android:textSize="15sp"
-                    android:buttonTint="@color/accent"
-                    android:checked="true"
-                    android:paddingVertical="6dp"
+                    android:gravity="center"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"/>
+                    android:layout_weight="1"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"/>
 
                 <RadioButton
                     android:id="@+id/sideBlack"
-                    android:text="  Black"
-                    android:textColor="@color/text_primary"
+                    android:text="Black"
+                    android:button="@null"
+                    android:background="@drawable/seg_bg"
+                    android:textColor="@color/seg_text"
+                    android:textStyle="bold"
                     android:textSize="15sp"
-                    android:buttonTint="@color/accent"
-                    android:paddingVertical="6dp"
+                    android:gravity="center"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"/>
+                    android:layout_weight="1"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"/>
             </RadioGroup>
         </LinearLayout>
 
-        <!-- Card: Permissions + Start -->
+        <!-- ===== 2. Permissions + start ===== -->
         <LinearLayout
-            android:orientation="vertical"
-            android:background="@drawable/card_bg"
-            android:padding="18dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp">
+            style="@style/Card">
 
             <TextView
                 android:text="@string/section_permissions"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                style="@style/CardTitle"/>
 
             <TextView
                 android:text="@string/section_permissions_hint"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="14dp"/>
+                style="@style/CardHint"/>
 
             <Button
                 android:id="@+id/btnOverlay"
                 android:text="@string/grant_overlay"
-                android:background="@drawable/btn_secondary"
-                android:textColor="@color/accent"
+                android:textColor="@color/text_primary"
                 android:textAllCaps="false"
-                android:textSize="14sp"
-                android:minHeight="50dp"
+                android:textStyle="bold"
+                android:background="@drawable/btn_secondary"
+                android:backgroundTint="@null"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"/>
+                android:layout_height="52dp"
+                android:layout_marginTop="14dp"/>
 
             <Button
                 android:id="@+id/btnStart"
                 android:text="@string/start"
-                android:background="@drawable/btn_primary"
                 android:textColor="@color/on_accent"
-                android:textStyle="bold"
                 android:textAllCaps="false"
-                android:textSize="15sp"
-                android:minHeight="54dp"
+                android:textStyle="bold"
+                android:textSize="16sp"
+                android:background="@drawable/btn_primary"
+                android:backgroundTint="@null"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:layout_marginTop="10dp"/>
 
             <Button
                 android:id="@+id/btnStop"
                 android:text="@string/stop"
-                android:background="@drawable/btn_danger"
                 android:textColor="@color/danger"
                 android:textAllCaps="false"
-                android:textSize="14sp"
-                android:minHeight="48dp"
+                android:textStyle="bold"
+                android:background="@drawable/btn_danger"
+                android:backgroundTint="@null"
                 android:enabled="false"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_marginTop="10dp"/>
         </LinearLayout>
 
-        <!-- Card: Engine settings -->
+        <!-- ===== 3. Engine ===== -->
         <LinearLayout
-            android:orientation="vertical"
-            android:background="@drawable/card_bg"
-            android:padding="18dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp">
+            style="@style/Card">
 
             <TextView
                 android:text="@string/section_engine"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                style="@style/CardTitle"/>
 
             <TextView
                 android:text="@string/section_engine_hint"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp"
+                style="@style/CardHint"/>
+
+            <RadioGroup
+                android:id="@+id/engineGroup"
+                android:orientation="horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp"/>
+                android:layout_marginTop="14dp">
+
+                <RadioButton
+                    android:id="@+id/engineStockfish"
+                    android:text="Stockfish"
+                    android:button="@null"
+                    android:background="@drawable/seg_bg"
+                    android:textColor="@color/seg_text"
+                    android:textStyle="bold"
+                    android:textSize="15sp"
+                    android:gravity="center"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"/>
+
+                <RadioButton
+                    android:id="@+id/engineCarballo"
+                    android:text="Carballo"
+                    android:button="@null"
+                    android:background="@drawable/seg_bg"
+                    android:textColor="@color/seg_text"
+                    android:textStyle="bold"
+                    android:textSize="15sp"
+                    android:gravity="center"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"/>
+            </RadioGroup>
+
+            <TextView
+                android:id="@+id/engineNote"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"/>
 
             <TextView
                 android:id="@+id/thinkLabel"
-                android:text="Think time: 1500 ms — strong (≈3000 elo)"
-                android:textColor="@color/accent"
-                android:textSize="13sp"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"/>
+                android:layout_marginTop="14dp"/>
 
             <SeekBar
                 android:id="@+id/thinkBar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
                 android:progressDrawable="@drawable/seekbar_progress"
                 android:thumb="@drawable/seekbar_thumb"
-                android:maxHeight="6dp"
-                android:minHeight="6dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:layout_marginTop="4dp"/>
-
-            <TextView
-                android:id="@+id/multiPvLabel"
-                android:text="@string/arrows_label_one"
-                android:textColor="@color/accent"
-                android:textSize="13sp"
+                android:splitTrack="false"
+                android:paddingVertical="10dp"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"/>
-
-            <TextView
-                android:text="@string/arrows_hint_locked"
-                android:textColor="@color/text_muted"
-                android:textSize="11sp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="4dp"/>
-        </LinearLayout>
-
-        <!-- Card: Start from a position -->
-        <LinearLayout
-            android:orientation="vertical"
-            android:background="@drawable/card_bg"
-            android:padding="18dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp">
-
-            <TextView
-                android:text="@string/start_pos_title"
-                android:textColor="@color/warning"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"/>
 
             <TextView
-                android:text="@string/start_pos_body"
+                android:id="@+id/multiPvLabel"
                 android:textColor="@color/text_secondary"
-                android:textSize="12.5sp"
-                android:lineSpacingExtra="4dp"
+                android:textSize="13sp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+
+            <TextView
+                android:text="@string/arrows_hint_locked"
+                style="@style/CardHint"/>
+        </LinearLayout>
+
+        <!-- ===== Tips for good reading ===== -->
+        <LinearLayout
+            style="@style/Card">
+
+            <TextView
+                android:text="@string/tips_title"
+                style="@style/CardTitle"/>
+
+            <TextView
+                android:text="@string/tips_body"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:lineSpacingExtra="3dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"/>
+        </LinearLayout>
+
+        <!-- ===== Start from a position ===== -->
+        <LinearLayout
+            style="@style/Card">
+
+            <TextView
+                android:text="@string/start_pos_title"
+                style="@style/CardTitle"/>
+
+            <TextView
+                android:text="@string/start_pos_body"
+                style="@style/CardHint"/>
 
             <EditText
                 android:id="@+id/fenInput"
                 android:hint="@string/start_pos_hint"
                 android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted"
+                android:textColorHint="@color/text_hint"
                 android:textSize="12sp"
-                android:inputType="textNoSuggestions|textMultiLine"
+                android:fontFamily="monospace"
+                android:inputType="textMultiLine|textNoSuggestions"
                 android:minLines="2"
                 android:gravity="top|start"
+                android:padding="12dp"
+                android:background="@drawable/btn_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"/>
+                android:layout_marginTop="12dp"/>
 
             <LinearLayout
                 android:orientation="horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp">
+                android:layout_marginTop="10dp">
 
                 <Button
                     android:id="@+id/btnFenSave"
                     android:text="@string/start_pos_save"
+                    android:textColor="@color/on_accent"
+                    android:textAllCaps="false"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_primary"
+                    android:backgroundTint="@null"
                     android:layout_width="0dp"
                     android:layout_weight="1"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="6dp"/>
 
                 <Button
                     android:id="@+id/btnFenClear"
                     android:text="@string/start_pos_clear"
+                    android:textColor="@color/text_primary"
+                    android:textAllCaps="false"
+                    android:background="@drawable/btn_secondary"
+                    android:backgroundTint="@null"
                     android:layout_width="0dp"
                     android:layout_weight="1"
-                    android:layout_height="wrap_content"/>
+                    android:layout_height="46dp"
+                    android:layout_marginStart="6dp"/>
             </LinearLayout>
 
             <TextView
                 android:id="@+id/fenStatus"
-                android:textColor="@color/accent"
-                android:textSize="11.5sp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"/>
+                android:layout_marginTop="8dp"/>
         </LinearLayout>
 
-        <!-- Card: Quick start -->
+        <!-- ===== Diagnostics ===== -->
         <LinearLayout
-            android:orientation="vertical"
-            android:background="@drawable/card_bg"
-            android:padding="18dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            style="@style/Card">
+
+            <TextView
+                android:text="@string/debug_title"
+                style="@style/CardTitle"/>
+
+            <TextView
+                android:text="@string/debug_body"
+                style="@style/CardHint"/>
+
+            <Button
+                android:id="@+id/btnShareLog"
+                android:text="@string/debug_share"
+                android:textColor="@color/text_primary"
+                android:textAllCaps="false"
+                android:background="@drawable/btn_secondary"
+                android:backgroundTint="@null"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="12dp"/>
+        </LinearLayout>
+
+        <!-- ===== Quick start ===== -->
+        <LinearLayout
+            style="@style/Card">
 
             <TextView
                 android:text="@string/how_it_works"
-                android:textColor="@color/warning"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                style="@style/CardTitle"/>
 
             <TextView
                 android:text="@string/how_it_works_body"
                 android:textColor="@color/text_secondary"
-                android:textSize="12.5sp"
+                android:textSize="13sp"
                 android:lineSpacingExtra="4dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"/>
+                android:layout_marginTop="8dp"/>
         </LinearLayout>
-
     </LinearLayout>
 </ScrollView>

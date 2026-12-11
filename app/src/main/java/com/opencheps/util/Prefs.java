@@ -10,6 +10,11 @@ public class Prefs {
     public  static final String KEY_THINK_MS  = "think_ms";
     public  static final String KEY_MULTIPV   = "multipv";
     public  static final String KEY_START_FEN = "start_fen";
+    /** "stockfish" (default) | "carballo" */
+    public  static final String KEY_ENGINE    = "engine";
+
+    public static final String ENGINE_STOCKFISH = "stockfish";
+    public static final String ENGINE_CARBALLO  = "carballo";
 
     public static SharedPreferences get(Context c) {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
@@ -32,5 +37,15 @@ public class Prefs {
 
     public static void setStartFen(Context c, String fen) {
         get(c).edit().putString(KEY_START_FEN, fen == null ? "" : fen.trim()).apply();
+    }
+
+    /** The engine the user picked. (An old "builtin" setting from earlier versions means Carballo.) */
+    public static String engine(Context c) {
+        String e = get(c).getString(KEY_ENGINE, ENGINE_STOCKFISH);
+        return ENGINE_CARBALLO.equals(e) || "builtin".equals(e) ? ENGINE_CARBALLO : ENGINE_STOCKFISH;
+    }
+
+    public static void setEngine(Context c, String engine) {
+        get(c).edit().putString(KEY_ENGINE, ENGINE_CARBALLO.equals(engine) ? ENGINE_CARBALLO : ENGINE_STOCKFISH).apply();
     }
 }

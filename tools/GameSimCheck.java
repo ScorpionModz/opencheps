@@ -1,4 +1,4 @@
-import com.opencheps.engine.BuiltinEngine;
+import com.opencheps.engine.CarballoEngine;
 import com.opencheps.engine.Pv;
 import com.opencheps.vision.ChessRules;
 import com.opencheps.vision.ChessRules.*;
@@ -13,7 +13,7 @@ import java.util.*;
  * White or Black at the bottom. The tracker below is the same logic as ScreenCaptureService
  * (explainMoves + the "other side to move" retry + game record).
  *
- *   javac -d /tmp/ocg app/src/main/java/com/opencheps/engine/{Pv,Engine,BuiltinEngine}.java app/src/main/java/com/opencheps/vision/ChessRules.java tools/GameSimCheck.java
+ *   javac -d /tmp/ocg -sourcepath app/src/main/java tools/GameSimCheck.java
  *   java -cp /tmp/ocg GameSimCheck
  */
 public class GameSimCheck {
@@ -70,7 +70,7 @@ public class GameSimCheck {
 
     static class Stats { int games, plies, observations, multi, misreads, userTurns, oppMovesChecked, castles, eps, promos, captures, mates, draws; }
 
-    static void playGame(Random rnd, boolean white, Stats st, BuiltinEngine me, BuiltinEngine bot, String startFen, int maxPlies, double misreadP) {
+    static void playGame(Random rnd, boolean white, Stats st, CarballoEngine me, CarballoEngine bot, String startFen, int maxPlies, double misreadP) throws Exception {
         userWhite = white; whiteAtBottom = white;
         State truth = ChessRules.parseFen(startFen);
         tracked = truth;                                  // bootstrap: calibration reads the start position
@@ -104,7 +104,7 @@ public class GameSimCheck {
                 if (pending == 0) { pendingOppIdx = -1; pendingOppSan = ""; }
             } else {
                 if (rnd.nextInt(10) < 3) m = legal.get(rnd.nextInt(legal.size()));
-                else { List<Pv> r = bot.best(ChessRules.toFen(truth), 10); m = r.isEmpty() ? legal.get(0) : ChessRules.parseUci(truth, r.get(0).uci); if (m == null) m = legal.get(0); }
+                else { List<Pv> r = bot.topMoves(ChessRules.toFen(truth), null, 30, 1); m = r.isEmpty() ? legal.get(0) : ChessRules.parseUci(truth, r.get(0).uci); if (m == null) m = legal.get(0); }
             }
             String san = ChessRules.san(truth, m);
             char piece = truth.b[m.from];
@@ -141,8 +141,8 @@ public class GameSimCheck {
         st.plies += trueMoves.size();
     }
 
-    public static void main(String[] args) {
-        BuiltinEngine me = new BuiltinEngine(), bot = new BuiltinEngine();
+    public static void main(String[] args) throws Exception {
+        CarballoEngine me = new CarballoEngine(8), bot = new CarballoEngine(8);
         Stats st = new Stats();
         long seed = args.length > 0 ? Long.parseLong(args[0]) : 2026;
         int games = args.length > 1 ? Integer.parseInt(args[1]) : 16;

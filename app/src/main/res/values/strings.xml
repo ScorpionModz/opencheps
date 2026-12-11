@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenCheps</string>
-    <string name="tagline">Screen-watching chess assistant • Stockfish 18</string>
+    <string name="tagline">Sees your board · finds your best move · Stockfish / Carballo</string>
 
     <string name="start">Start Watching</string>
     <string name="stop">Stop</string>
@@ -20,10 +20,21 @@
     <string name="section_permissions">2. Permissions</string>
     <string name="section_permissions_hint">Overlay is required so arrows can appear over your chess app.</string>
     <string name="section_engine">3. Engine settings</string>
-    <string name="section_engine_hint">Think time controls strength. More arrows = more options on screen.</string>
+    <string name="section_engine_hint">Stockfish is the strongest (native). Carballo is pure Java (~2400 Elo) and needs nothing extra. A quick Carballo move appears first; the main engine replaces it. You can also switch on the floating panel.</string>
 
     <string name="how_it_works">Quick start</string>
-    <string name="how_it_works_body">1. Choose White or Black above.\n2. Grant overlay permission.\n3. Open your chess app on the starting position.\n4. Tap Start Watching and allow screen capture.\n5. Wait until the panel says “Calibrated”.\n6. Play — arrows show only on your turn.\n\nTip: Use a simple board theme in Checkmate for best recognition. If arrows look wrong, tap the refresh button on the floating panel.</string>
+    <string name="how_it_works_body">1. Choose White or Black above.\n2. Grant overlay permission.\n3. Open your chess app on the starting position.\n4. Tap Start Watching and allow screen capture.\n5. Wait until the panel says “Calibrated”.\n6. Play — the best move shows as an arrow on your turn, and the panel names it.\n\nThe floating panel moves itself off the board. Tap the – button to shrink it to a small bubble that still shows the move.</string>
+
+    <string name="tips_title">For the best reading</string>
+    <string name="tips_body">• Use a plain, flat board theme and flat 2D pieces.\n• Turn off move animations and 3D / glossy pieces.\n• Keep coordinates small or outside the board.\n• Start calibrating from the starting position, with nothing on top of the board.\n• If an arrow ever looks wrong, tap the refresh button on the panel.</string>
+
+    <string name="debug_title">Something wrong?</string>
+    <string name="debug_body">After it misbehaves, tap below to share a short log of what the app saw (board position, moves it followed, engine answers). No screenshots are included.</string>
+    <string name="debug_share">Share debug log</string>
+
+    <string name="engine_note_stockfish_ok">Stockfish is included in this build. Carballo is the instant first arrow and the safety net.</string>
+    <string name="engine_note_stockfish_missing">Stockfish is NOT in this build (libstockfish.so missing) — Carballo will be used.</string>
+    <string name="engine_note_carballo">Carballo only: pure Java, ~2400 Elo, no native file needed.</string>
 
     <string name="arrows_label_one">Arrows: best move only (locked)</string>
     <string name="arrows_hint_locked">One green arrow, only on your turn. Nothing is drawn while the opponent is to move.</string>

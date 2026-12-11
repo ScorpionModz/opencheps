@@ -35,6 +35,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView fenStatus;
     private RadioGroup sideGroup;
     private RadioButton sideWhite, sideBlack;
+    private RadioGroup engineGroup;
+    private RadioButton engineStockfish, engineCarballo;
+    private TextView engineNote;
     private MediaProjectionManager mpm;
 
     private final ActivityResultLauncher<Intent> projectionLauncher =
@@ -74,6 +77,10 @@ public class MainActivity extends AppCompatActivity {
         sideGroup  = findViewById(R.id.sideGroup);
         sideWhite  = findViewById(R.id.sideWhite);
         sideBlack  = findViewById(R.id.sideBlack);
+        engineGroup     = findViewById(R.id.engineGroup);
+        engineStockfish = findViewById(R.id.engineStockfish);
+        engineCarballo  = findViewById(R.id.engineCarballo);
+        engineNote      = findViewById(R.id.engineNote);
 
         SharedPreferences sp = Prefs.get(this);
         int think = sp.getInt(Prefs.KEY_THINK_MS, 1500);
@@ -114,8 +121,23 @@ public class MainActivity extends AppCompatActivity {
             Prefs.setStartFen(this, "");
             fenStatus.setText("Cleared — new game.");
         });
+        if (Prefs.ENGINE_CARBALLO.equals(Prefs.engine(this))) engineCarballo.setChecked(true);
+        else engineStockfish.setChecked(true);
+        updateEngineNote();
+        engineGroup.setOnCheckedChangeListener((g, id) -> {
+            Prefs.setEngine(this, id == R.id.engineCarballo ? Prefs.ENGINE_CARBALLO : Prefs.ENGINE_STOCKFISH);
+            updateEngineNote();
+        });
         sideGroup.setOnCheckedChangeListener((g, id) -> {
             Prefs.setUserSide(this, id == R.id.sideBlack ? "b" : "w");
+        });
+
+        findViewById(R.id.btnShareLog).setOnClickListener(v -> {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "OpenCheps debug log");
+            send.putExtra(Intent.EXTRA_TEXT, com.opencheps.util.DebugLog.dump());
+            startActivity(Intent.createChooser(send, "Share debug log"));
         });
 
         btnOverlay.setOnClickListener(v -> requestOverlay());
@@ -136,13 +158,21 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Say whether Stockfish is actually inside this build (a local build may lack the 114 MB file). */
+    private void updateEngineNote() {
+        boolean carballo = engineCarballo.isChecked();
+        boolean hasSf = new java.io.File(getApplicationInfo().nativeLibraryDir, "libstockfish.so").exists();
+        engineNote.setText(carballo ? R.string.engine_note_carballo
+                : (hasSf ? R.string.engine_note_stockfish_ok : R.string.engine_note_stockfish_missing));
+    }
+
     private String thinkLabelText(int ms) {
-        String strength;
-        if (ms < 500)       strength = "fast (≈2200 elo)";
-        else if (ms < 1000) strength = "balanced (≈2700 elo)";
-        else if (ms < 2000) strength = "strong (≈3000 elo)";
-        else                strength = "max (≈3300+ elo)";
-        return "Think time: " + ms + " ms — " + strength;
+        String depth;
+        if (ms < 500)       depth = "fast";
+        else if (ms < 1000) depth = "balanced";
+        else if (ms < 2000) depth = "deep";
+        else                depth = "very deep";
+        return "Think time: " + ms + " ms — " + depth;
     }
 
     @Override protected void onResume() {

@@ -1,3 +1,55 @@
+# 0.9.0 - Carballo replaces the built-in engine (merged with your Carballo version)
+
+Your zip was built on my 0.7.0, so it lacked the 0.8.0 fixes. Merged both: the 0.8.0 base (panel kept off the board, static-screen stall fix, detector fixes, new design, debug log) + your Carballo work.
+
+## Engines
+* **`BuiltinEngine` deleted.** Carballo (`CarballoEngine`, your adapter) is now the helper inside `HybridEngine`: instant first arrow (~150 ms) + safety net (Stockfish missing / crashed / illegal move).
+* **Engine switcher kept**, ported to the new design: STOCKFISH / CARBALLO on the main screen (with a note saying whether `libstockfish.so` is really in the build) and as pills on the floating panel (live switch). A saved "builtin" setting from earlier versions now means Carballo. If Stockfish cannot start or restart, the session continues on Carballo and the pill follows.
+* `HybridEngine` rewritten: always Carballo, optional Stockfish; abort during the quick phase skips the long search; no "No legal move" message after an on-purpose abort.
+* `CarballoEngine`: now uses exactly the time asked for (it used to add 250 ms, which also stretched the "quick" phase to ~400 ms); hash size is a parameter (service uses 32 MB); minimum think 30 ms.
+* One Carballo instance serves both roles (helper and chosen engine).
+
+## From your version, kept
+* Carballo sources + `CarballoEngine`, `LICENSE` third-party note (Carballo is GPLv3, as is Stockfish: the distributed APK is a combined work, so GPLv3 terms apply to it - keep source available).
+* Softer start-position occupancy test in `PieceClassifier` (flat themes) and the "calibrate failed" numbers on the panel.
+* Hiding the panel from the capture while calibrating - but only when it could be over the board (it normally parks off the board, so no flicker); settle time 180 ms.
+
+## Tests (all pass: `bash tools/run_checks.sh`)
+New `CarballoCheck`: tactics, mate-in-1/2 and the Stockfish-style mate score (99999 / 99998), score sign from the side to move, history with castling / en passant / promotion, 249 searches all legal, abort in 0.4 s, 8-0 vs a random mover. `HybridCheck` rewritten for the new class; `EngineCheck` removed with the engine; game/vision tests now play with Carballo.
+
+## Not verified here
+Android UI and service were type-checked for what I touched but not run; real Stockfish not run; Carballo's speed and memory (32 MB hash) on a phone not measured - on a desktop it passes all tests at 30-500 ms per move.
+
+---
+
+# 0.8.0 - "works sometimes / not again" fixed, panel off the board, new look
+
+Reported: it works sometimes; after the first arrow it does not show a correct arrow again; the screenshot showed "Calibrate: can't find 32 pieces".
+
+## Causes found (and fixed)
+| # | Cause | Fix |
+|---|---|---|
+| 1 | **The floating panel sat ON the board** (old `placeBottomLeft` = screen height - panel height - 200, which on a tall phone is inside the board; the panel was also wider than the screen). The screen capture sees overlays, so pieces were hidden: calibration said "can't find 32 pieces" and the detector found NO board at all (reproduced with your screenshot). | New panel: fixed 276 dp width, always clamped to the screen, and `keepOffBoard()` moves it above or below the board whenever they overlap (and shrinks it to a bubble if there is no room). Dropping it on the board makes it jump off again. |
+| 2 | **A static screen stalled the loop.** After a move the app waits for a SECOND identical frame to confirm it. Screen capture only delivers a frame when something on screen changes, so once the animation ends (no clock running, e.g. vs the computer) that second frame never comes: stuck on "Saw change..." and no arrow, ever. Same for "start the search" when the engine was still busy, and for the time-based "whose turn" guess. | `idleTick()`: when no new frame arrives the last frame IS the screen, so it is analysed again (confirm the change, start the search once the engine is free, make the turn guess). |
+| 3 | Board detector wobbled / locked 2-4 px off at the real capture size (squares are only ~36 px there). | Periodic grid-line fit measured only in the square margins (piece edges repeat with the same period and fooled the old fit), aligned directly from the previous board, previous board kept unless it moved > 2 px. |
+| 4 | (0.7.0) highlight misreads, king/queen on the other square colour. | see 0.7.0. |
+
+Your real theme (drawn from your screenshot at the app's real capture size, 6-8 whole games, with and without highlight): detector exact, **487/487 frames followed**, 99.95 % of squares right.
+
+## New look
+* Floating panel: status dot (green / amber / red), the opponent's last move, YOUR best move in large type (SAN + squares), an evaluation pill, I-play toggle. The minimise button turns it into a small bubble that still shows the move.
+* Main screen: navy + emerald, cards, segmented colour picker, tips card, honest think-time labels (no fake Elo numbers).
+* "Something wrong?" card: **Share debug log** sends a short text log (board found, moves followed, un-followable screens with both positions, engine answers). No screenshots.
+
+## Checks
+`bash tools/run_checks.sh` runs everything below and CI runs it before each build:
+resources (every @drawable/@color/@string/@id and R.* reference exists), rules, engine, game tracking, hybrid engine, Stockfish protocol (fake engine), vision, detector (120 layouts), **real-theme check on your screenshot** (`tools/sample/checkmate_start.png`).
+
+## Not verified here
+The Android UI and the service loop were not run (no device, no SDK): the new layouts / panel code are checked statically (references, types for the code I touched) but the first run on your phone is the real test. Real Stockfish was not run. If something misbehaves, use **Share debug log** right after.
+
+---
+
 # 0.7.0 - screen reading audit: board detector and piece classifier fixed
 
 Found by drawing whole games as pixels (`tools/VisionGameCheck.java`) and running the REAL detector + classifier on them. Numbers are on synthetic boards (crude piece shapes, yellow last-move highlight), before -> after:

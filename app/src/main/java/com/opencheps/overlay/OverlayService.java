@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.util.Log;
 import android.view.Gravity;
@@ -93,12 +95,42 @@ public class OverlayService extends Service {
     }
 
     /**
-     * Hide / show everything the overlay draws. MediaProjection captures our own
-     * overlay, so the service hides it for a moment before grabbing a frame that
-     * it is going to analyse.
+     * Hide / show everything the overlay draws (arrows AND, if it could be covering the board, the
+     * floating panel). MediaProjection captures our own overlays, so the service hides them for a
+     * moment before grabbing a frame that it is going to analyse.
      */
     public static void setCaptureHidden(boolean hidden) {
-        if (instance != null) instance.arrows.setSuppressed(hidden);
+        if (instance == null) return;
+        instance.arrows.setSuppressed(hidden);
+        // Panel visibility must change on the main thread BEFORE the capture samples.
+        final FloatingPanel p = instance.panel;
+        if (p == null) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            p.setCaptureHiddenNow(hidden);
+        } else {
+            final Object gate = new Object();
+            final boolean[] done = {false};
+            new Handler(Looper.getMainLooper()).post(() -> {
+                p.setCaptureHiddenNow(hidden);
+                synchronized (gate) { done[0] = true; gate.notifyAll(); }
+            });
+            synchronized (gate) {
+                long deadline = System.currentTimeMillis() + 200;
+                while (!done[0]) {
+                    long wait = deadline - System.currentTimeMillis();
+                    if (wait <= 0) break;
+                    try { gate.wait(wait); } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Could the floating panel be on top of the board right now (or is the board still unknown)? */
+    public static boolean panelMayCoverBoard() {
+        return instance != null && instance.panel != null && instance.panel.mayCoverBoard();
     }
 
     public static void clearArrowsOnly() {
