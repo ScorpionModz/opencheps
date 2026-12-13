@@ -1,45 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenCheps</string>
-    <string name="tagline">Sees your board · finds your best move · Stockfish / Carballo</string>
+    <string name="tagline">Reads your board. Suggests your move.</string>
 
-    <string name="start">Start Watching</string>
+    <string name="start">Start watching</string>
     <string name="stop">Stop</string>
-    <string name="grant_overlay">Grant Overlay Permission</string>
-    <string name="overlay_granted">Overlay granted ✓</string>
+    <string name="grant_overlay">Allow display over other apps</string>
+    <string name="overlay_granted">Display over other apps: allowed</string>
 
-    <string name="status_idle">Ready — follow the steps below</string>
-    <string name="status_running">Watching — control from the floating panel</string>
+    <string name="status_idle">Ready</string>
+    <string name="status_running">Watching — control it from the floating panel</string>
 
     <string name="notif_channel">OpenCheps Service</string>
     <string name="notif_title">OpenCheps is watching</string>
     <string name="notif_text">Tap Stop on the floating panel to end the session</string>
 
-    <string name="section_colour">1. Your colour</string>
-    <string name="section_colour_hint">Arrows appear only on your turn. Pick the colour you are playing.</string>
-    <string name="section_permissions">2. Permissions</string>
-    <string name="section_permissions_hint">Overlay is required so arrows can appear over your chess app.</string>
-    <string name="section_engine">3. Engine settings</string>
-    <string name="section_engine_hint">Stockfish is the strongest (native). Carballo is pure Java (~2400 Elo) and needs nothing extra. A quick Carballo move appears first; the main engine replaces it. You can also switch on the floating panel.</string>
+    <string name="section_colour">Play as</string>
+    <string name="section_colour_hint">Move suggestions appear only on your turn.</string>
+    <string name="section_permissions">Permission</string>
+    <string name="section_permissions_hint">Needed so the arrow and the panel can appear over your chess app.</string>
+    <string name="section_engine">Engine</string>
+    <string name="section_engine_hint">Stockfish is the strongest. Carballo is pure Java (about 2400 Elo) and needs nothing extra. A quick Carballo move appears first; the chosen engine then replaces it. You can also switch on the floating panel.</string>
 
     <string name="how_it_works">Quick start</string>
-    <string name="how_it_works_body">1. Choose White or Black above.\n2. Grant overlay permission.\n3. Open your chess app on the starting position.\n4. Tap Start Watching and allow screen capture.\n5. Wait until the panel says “Calibrated”.\n6. Play — the best move shows as an arrow on your turn, and the panel names it.\n\nThe floating panel moves itself off the board. Tap the – button to shrink it to a small bubble that still shows the move.</string>
+    <string name="how_it_works_body">1.  Choose your colour.\n2.  Allow display over other apps.\n3.  Open your chess app on the starting position.\n4.  Tap Start watching and allow screen capture.\n5.  Wait for the panel to say calibrated.\n6.  Play. The best move appears as an arrow on your turn and is named on the panel.\n\nThe panel keeps itself off the board. Minimise it to a small bubble that still shows the move.</string>
 
-    <string name="tips_title">For the best reading</string>
-    <string name="tips_body">• Use a plain, flat board theme and flat 2D pieces.\n• Turn off move animations and 3D / glossy pieces.\n• Keep coordinates small or outside the board.\n• Start calibrating from the starting position, with nothing on top of the board.\n• If an arrow ever looks wrong, tap the refresh button on the panel.</string>
+    <string name="tips_title">For accurate reading</string>
+    <string name="tips_body">•  Plain, flat board colours and flat 2D pieces.\n•  No 3D or glossy pieces, no move animations.\n•  Small coordinates, or outside the board.\n•  Calibrate on the starting position with nothing covering the board.\n•  If an arrow ever looks wrong, tap refresh on the panel.</string>
 
-    <string name="debug_title">Something wrong?</string>
-    <string name="debug_body">After it misbehaves, tap below to share a short log of what the app saw (board position, moves it followed, engine answers). No screenshots are included.</string>
+    <string name="section_background">Keep running</string>
+    <string name="section_background_hint">Some phones close apps when the network changes or a heavy game opens. Allow unrestricted battery use for OpenCheps, and lock it in the recent-apps list (long-press its card, then Lock).</string>
+    <string name="battery_allow">Allow unrestricted battery use</string>
+    <string name="battery_ok">Battery use: unrestricted</string>
+    <string name="battery_note_ok">Good: Android will not stop OpenCheps to save battery.</string>
+    <string name="battery_note_restricted">Battery saver may stop OpenCheps in the background.</string>
+
+    <string name="debug_title">Diagnostics</string>
+    <string name="debug_body">If something misbehaves, share a short log of what the app saw: board position, moves followed, engine answers and why the app stopped. No screenshots are included.</string>
     <string name="debug_share">Share debug log</string>
 
-    <string name="engine_note_stockfish_ok">Stockfish is included in this build. Carballo is the instant first arrow and the safety net.</string>
-    <string name="engine_note_stockfish_missing">Stockfish is NOT in this build (libstockfish.so missing) — Carballo will be used.</string>
-    <string name="engine_note_carballo">Carballo only: pure Java, ~2400 Elo, no native file needed.</string>
+    <string name="engine_note_stockfish_ok">Stockfish is included in this build. Carballo gives the instant first arrow and is the safety net.</string>
+    <string name="engine_note_stockfish_missing">Stockfish is not in this build (libstockfish.so missing). Carballo will be used.</string>
+    <string name="engine_note_carballo">Carballo only: pure Java, about 2400 Elo, no native file needed.</string>
 
     <string name="arrows_label_one">Arrows: best move only (locked)</string>
-    <string name="arrows_hint_locked">One green arrow, only on your turn. Nothing is drawn while the opponent is to move.</string>
+    <string name="arrows_hint_locked">One arrow, shown only on your turn. Nothing is drawn while the opponent is to move.</string>
     <string name="start_pos_title">Start from a position (optional)</string>
-    <string name="start_pos_body">Joining a game that is already under way? Paste or type its position as FEN once, then press Start. The app waits until the board on screen matches, then tracks every move from there. Leave empty for a new game.</string>
+    <string name="start_pos_body">Joining a game already under way? Paste its position as FEN once, then start. The app waits until the board on screen matches, then follows every move. Leave empty for a new game.</string>
     <string name="start_pos_hint">e.g. r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3</string>
     <string name="start_pos_save">Save position</string>
     <string name="start_pos_clear">Clear</string>

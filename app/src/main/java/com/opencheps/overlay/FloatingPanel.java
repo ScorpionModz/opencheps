@@ -38,7 +38,8 @@ public class FloatingPanel {
     }
 
     /** Colour of the status dot. */
-    private static final int OK = 0xFF34D399, WARN = 0xFFFBBF24, BAD = 0xFFF87171, IDLE = 0xFF7487A5;
+    private static final int OK = 0xFF9DB88A, WARN = 0xFFD6A64A, BAD = 0xFFE08D79, IDLE = 0xFF8E887C;   // sage / amber / terracotta / stone
+    private static final int BRASS = 0xFFC9A96A, ON_BRASS = 0xFF1A1408, MUTED_TEXT = 0xFFB4AEA2;
 
     private final Context ctx;
     private final WindowManager wm;
@@ -102,7 +103,7 @@ public class FloatingPanel {
             paused = !paused;
             toggleBtn.setImageResource(paused ? R.drawable.ic_play : R.drawable.ic_pause);
             toggleBtn.setBackgroundResource(paused ? R.drawable.panel_btn_alt : R.drawable.panel_btn);
-            toggleBtn.setColorFilter(paused ? 0xFF34D399 : 0xFF04281C);
+            toggleBtn.setColorFilter(BRASS);
             if (paused) setStatus("Paused");
             if (listener != null) listener.onPauseToggle(paused);
         });
@@ -276,18 +277,15 @@ public class FloatingPanel {
     private void renderSideToggle() {
         if (sideWhiteTv == null || sideBlackTv == null) return;
         sideWhiteTv.post(() -> {
-            if (userSide == Side.WHITE) {
-                sideWhiteTv.setBackgroundResource(R.drawable.pill_white);
-                sideWhiteTv.setTextColor(0xFF0B1424);
-                sideBlackTv.setBackgroundResource(R.drawable.pill_unselected);
-                sideBlackTv.setTextColor(0xFF9FB0C9);
-            } else {
-                sideBlackTv.setBackgroundResource(R.drawable.pill_black);
-                sideBlackTv.setTextColor(0xFFF1F5FB);
-                sideWhiteTv.setBackgroundResource(R.drawable.pill_unselected);
-                sideWhiteTv.setTextColor(0xFF9FB0C9);
-            }
+            styleChip(sideWhiteTv, userSide == Side.WHITE);
+            styleChip(sideBlackTv, userSide == Side.BLACK);
         });
+    }
+
+    /** Selected = brass chip with dark text; unselected = hairline outline with muted text. */
+    private static void styleChip(TextView t, boolean selected) {
+        t.setBackgroundResource(selected ? R.drawable.pill_selected : R.drawable.pill_unselected);
+        t.setTextColor(selected ? ON_BRASS : MUTED_TEXT);
     }
 
     private void chooseEngine(String id) {
@@ -301,10 +299,8 @@ public class FloatingPanel {
         if (engSfTv == null || engCbTv == null) return;
         engSfTv.post(() -> {
             boolean sf = Prefs.ENGINE_STOCKFISH.equals(engineId);
-            engSfTv.setBackgroundResource(sf ? R.drawable.pill_white : R.drawable.pill_unselected);
-            engSfTv.setTextColor(sf ? 0xFF0B1424 : 0xFF9FB0C9);
-            engCbTv.setBackgroundResource(sf ? R.drawable.pill_unselected : R.drawable.pill_white);
-            engCbTv.setTextColor(sf ? 0xFF9FB0C9 : 0xFF0B1424);
+            styleChip(engSfTv, sf);
+            styleChip(engCbTv, !sf);
         });
     }
 

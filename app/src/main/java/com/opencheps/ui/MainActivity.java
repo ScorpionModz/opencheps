@@ -37,7 +37,8 @@ public class MainActivity extends AppCompatActivity {
     private RadioButton sideWhite, sideBlack;
     private RadioGroup engineGroup;
     private RadioButton engineStockfish, engineCarballo;
-    private TextView engineNote;
+    private TextView engineNote, lastExitNote, batteryNote;
+    private Button btnBattery;
     private MediaProjectionManager mpm;
 
     private final ActivityResultLauncher<Intent> projectionLauncher =
@@ -81,6 +82,10 @@ public class MainActivity extends AppCompatActivity {
         engineStockfish = findViewById(R.id.engineStockfish);
         engineCarballo  = findViewById(R.id.engineCarballo);
         engineNote      = findViewById(R.id.engineNote);
+        lastExitNote    = findViewById(R.id.lastExitNote);
+        batteryNote     = findViewById(R.id.batteryNote);
+        btnBattery      = findViewById(R.id.btnBattery);
+        btnBattery.setOnClickListener(v -> openBatterySettings());
 
         SharedPreferences sp = Prefs.get(this);
         int think = sp.getInt(Prefs.KEY_THINK_MS, 1500);
@@ -158,6 +163,36 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean ignoringBatteryOptimizations() {
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    /** Ask Android to stop restricting OpenCheps in the background (phones often close it otherwise). */
+    private void openBatterySettings() {
+        try {
+            Intent i = ignoringBatteryOptimizations()
+                    ? new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    : new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void refreshBackgroundInfo() {
+        boolean ok = ignoringBatteryOptimizations();
+        btnBattery.setText(ok ? R.string.battery_ok : R.string.battery_allow);
+        batteryNote.setText(ok ? R.string.battery_note_ok : R.string.battery_note_restricted);
+        String why = com.opencheps.util.ExitReasons.summary(this);
+        lastExitNote.setVisibility(why == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (why != null) lastExitNote.setText(why + " Allow unrestricted battery use below, and lock the app in recent apps.");
+    }
+
     /** Say whether Stockfish is actually inside this build (a local build may lack the 114 MB file). */
     private void updateEngineNote() {
         boolean carballo = engineCarballo.isChecked();
@@ -183,6 +218,7 @@ public class MainActivity extends AppCompatActivity {
                 ? getString(R.string.overlay_granted)
                 : getString(R.string.grant_overlay));
         btnStart.setEnabled(overlay);
+        refreshBackgroundInfo();
     }
 
     private void requestOverlay() {

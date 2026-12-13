@@ -4,20 +4,20 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
 
-    <!-- ===== Expanded card (fixed width: always fits the screen) ===== -->
+    <!-- ===== Card (fixed width: always fits the screen) ===== -->
     <LinearLayout
         android:id="@+id/panelCard"
         android:orientation="vertical"
         android:background="@drawable/panel_bg"
-        android:paddingStart="14dp"
+        android:paddingStart="16dp"
         android:paddingEnd="10dp"
         android:paddingTop="10dp"
-        android:paddingBottom="12dp"
+        android:paddingBottom="14dp"
         android:layout_width="276dp"
         android:layout_height="wrap_content"
-        android:elevation="10dp">
+        android:elevation="8dp">
 
-        <!-- header: dot + name + buttons -->
+        <!-- header: status dot, name, quiet icon buttons -->
         <LinearLayout
             android:orientation="horizontal"
             android:gravity="center_vertical"
@@ -27,16 +27,18 @@
             <View
                 android:id="@+id/panelDot"
                 android:background="@drawable/dot"
-                android:layout_width="10dp"
-                android:layout_height="10dp"/>
+                android:layout_width="7dp"
+                android:layout_height="7dp"/>
 
             <TextView
                 android:id="@+id/panelTitle"
                 android:text="OpenCheps"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
+                android:textColor="@color/accent"
+                android:textSize="10sp"
                 android:textStyle="bold"
-                android:paddingStart="8dp"
+                android:textAllCaps="true"
+                android:letterSpacing="0.16"
+                android:paddingStart="9dp"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"/>
@@ -45,24 +47,22 @@
                 android:id="@+id/panelRecal"
                 android:background="@drawable/panel_btn_alt"
                 android:src="@drawable/ic_refresh"
-                android:tint="@color/accent"
+                android:tint="@color/text_secondary"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="3dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="Recalibrate"/>
 
             <ImageButton
                 android:id="@+id/panelToggle"
                 android:background="@drawable/panel_btn"
                 android:src="@drawable/ic_pause"
-                android:tint="@color/on_accent"
+                android:tint="@color/accent"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="3dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="Pause"/>
 
             <ImageButton
@@ -71,10 +71,9 @@
                 android:src="@drawable/ic_settings"
                 android:tint="@color/text_secondary"
                 android:scaleType="centerInside"
-                android:padding="6dp"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="3dp"
+                android:padding="7dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="Settings"/>
 
             <ImageButton
@@ -84,9 +83,8 @@
                 android:tint="@color/text_secondary"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="3dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="Minimise"/>
 
             <ImageButton
@@ -96,13 +94,20 @@
                 android:tint="@color/danger"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="3dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="Stop"/>
         </LinearLayout>
 
-        <!-- result: opponent's last move, then YOUR best move big -->
+        <!-- hairline under the header -->
+        <View
+            android:background="@color/divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="6dp"/>
+
+        <!-- result: the opponent's last move, then YOUR move -->
         <LinearLayout
             android:id="@+id/panelResult"
             android:orientation="vertical"
@@ -113,7 +118,7 @@
 
             <TextView
                 android:id="@+id/panelOpp"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/text_muted"
                 android:textSize="12sp"
                 android:singleLine="true"
                 android:ellipsize="end"
@@ -125,21 +130,22 @@
                 android:gravity="center_vertical"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp">
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="6dp">
 
                 <TextView
                     android:id="@+id/panelMove"
-                    android:textColor="@color/accent"
+                    android:fontFamily="serif"
+                    android:textColor="@color/text_primary"
                     android:textSize="30sp"
-                    android:textStyle="bold"
                     android:singleLine="true"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"/>
 
                 <TextView
                     android:id="@+id/panelSquares"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp"
+                    android:textColor="@color/text_muted"
+                    android:textSize="12sp"
                     android:fontFamily="monospace"
                     android:singleLine="true"
                     android:paddingStart="10dp"
@@ -155,26 +161,28 @@
                     android:textStyle="bold"
                     android:fontFamily="monospace"
                     android:singleLine="true"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"/>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- status line -->
+        <!-- status -->
         <TextView
             android:id="@+id/panelStatus"
             android:text="Starting…"
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
+            android:lineSpacingExtra="2dp"
             android:maxLines="2"
             android:ellipsize="end"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"/>
+            android:layout_marginTop="9dp"
+            android:layout_marginEnd="6dp"/>
 
-        <!-- settings (hidden until the gear is tapped: keeps the card small enough to fit above the board) -->
+        <!-- settings (behind the gear: keeps the card small enough to fit above the board) -->
         <LinearLayout
             android:id="@+id/panelSettings"
             android:orientation="vertical"
@@ -182,88 +190,98 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-        <!-- engine selector -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp">
-
-            <TextView
-                android:text="Engine"
-                android:textColor="@color/text_muted"
-                android:textSize="11sp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"/>
-
-            <TextView
-                android:id="@+id/engineStockfishPill"
-                android:text="STOCKFISH"
-                android:textColor="@color/pill_white_text"
-                android:textStyle="bold"
-                android:textSize="10sp"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="6dp"
-                android:background="@drawable/pill_white"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+            <View
+                android:background="@color/divider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
                 android:layout_marginEnd="6dp"/>
 
-            <TextView
-                android:id="@+id/engineCarballoPill"
-                android:text="CARBALLO"
-                android:textColor="@color/pill_unselected_text"
-                android:textStyle="bold"
-                android:textSize="10sp"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="6dp"
-                android:background="@drawable/pill_unselected"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
-        </LinearLayout>
-
-        <!-- side selector -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp">
-
-            <TextView
-                android:text="I play"
-                android:textColor="@color/text_muted"
-                android:textSize="11sp"
+            <!-- engine -->
+            <LinearLayout
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"/>
+                android:layout_marginTop="12dp">
 
-            <TextView
-                android:id="@+id/sideWhite"
-                android:text="WHITE"
-                android:textColor="@color/pill_white_text"
-                android:textStyle="bold"
-                android:textSize="11sp"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="6dp"
-                android:background="@drawable/pill_white"
+                <TextView
+                    android:text="Engine"
+                    android:textColor="@color/text_muted"
+                    android:textSize="10sp"
+                    android:textAllCaps="true"
+                    android:letterSpacing="0.12"
+                    android:minWidth="52dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"/>
+
+                <TextView
+                    android:id="@+id/engineStockfishPill"
+                    android:text="Stockfish"
+                    android:textColor="@color/pill_selected_text"
+                    android:textStyle="bold"
+                    android:textSize="11sp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:background="@drawable/pill_selected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"/>
+
+                <TextView
+                    android:id="@+id/engineCarballoPill"
+                    android:text="Carballo"
+                    android:textColor="@color/pill_unselected_text"
+                    android:textSize="11sp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:background="@drawable/pill_unselected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"/>
+            </LinearLayout>
+
+            <!-- colour -->
+            <LinearLayout
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"/>
+                android:layout_marginTop="10dp">
 
-            <TextView
-                android:id="@+id/sideBlack"
-                android:text="BLACK"
-                android:textColor="@color/pill_unselected_text"
-                android:textSize="11sp"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="6dp"
-                android:background="@drawable/pill_unselected"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
-        </LinearLayout>
+                <TextView
+                    android:text="Play as"
+                    android:textColor="@color/text_muted"
+                    android:textSize="10sp"
+                    android:textAllCaps="true"
+                    android:letterSpacing="0.12"
+                    android:minWidth="52dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"/>
+
+                <TextView
+                    android:id="@+id/sideWhite"
+                    android:text="White"
+                    android:textColor="@color/pill_selected_text"
+                    android:textStyle="bold"
+                    android:textSize="11sp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:background="@drawable/pill_selected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"/>
+
+                <TextView
+                    android:id="@+id/sideBlack"
+                    android:text="Black"
+                    android:textColor="@color/pill_unselected_text"
+                    android:textSize="11sp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:background="@drawable/pill_unselected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"/>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
@@ -272,24 +290,24 @@
         android:id="@+id/panelBubble"
         android:visibility="gone"
         android:background="@drawable/bubble_bg"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:elevation="10dp">
+        android:layout_width="54dp"
+        android:layout_height="54dp"
+        android:elevation="8dp">
 
         <ImageView
             android:id="@+id/panelBubbleIcon"
             android:src="@mipmap/ic_launcher_round"
             android:layout_gravity="center"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:contentDescription="@string/app_name"/>
 
         <TextView
             android:id="@+id/panelBubbleMove"
             android:visibility="gone"
-            android:textColor="@color/accent"
-            android:textSize="15sp"
-            android:textStyle="bold"
+            android:fontFamily="serif"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp"
             android:singleLine="true"
             android:gravity="center"
             android:layout_gravity="center"
@@ -300,9 +318,9 @@
             android:id="@+id/panelBubbleDot"
             android:background="@drawable/dot"
             android:layout_gravity="top|end"
-            android:layout_marginTop="4dp"
-            android:layout_marginEnd="4dp"
-            android:layout_width="12dp"
-            android:layout_height="12dp"/>
+            android:layout_marginTop="5dp"
+            android:layout_marginEnd="5dp"
+            android:layout_width="10dp"
+            android:layout_height="10dp"/>
     </FrameLayout>
 </FrameLayout>

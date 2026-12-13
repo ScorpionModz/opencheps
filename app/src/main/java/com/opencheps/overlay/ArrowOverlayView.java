@@ -34,7 +34,7 @@ public class ArrowOverlayView extends View {
     /** While true nothing is drawn, so the screen-capture sees the bare board. */
     private volatile boolean suppressed = false;
     private final int[] loc = new int[2];
-    private int boardFrameColor = 0x6600C853;
+    private int boardFrameColor = 0x66C9A96A;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint head   = new Paint(Paint.ANTI_ALIAS_FLAG);

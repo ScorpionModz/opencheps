@@ -21,28 +21,42 @@
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 
-    <!-- Cards on the main screen -->
-    <style name="Card">
+    <!-- Main-screen building blocks: quiet sections separated by hairlines, no boxes -->
+    <style name="Section">
         <item name="android:orientation">vertical</item>
-        <item name="android:background">@drawable/card_bg</item>
-        <item name="android:padding">18dp</item>
+        <item name="android:paddingTop">22dp</item>
+        <item name="android:paddingBottom">22dp</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">14dp</item>
     </style>
-    <style name="CardTitle">
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">16sp</item>
+    <style name="SectionLabel">
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:textSize">11sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.14</item>
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
     </style>
-    <style name="CardHint">
+    <style name="Hint">
         <item name="android:textColor">@color/text_muted</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+    </style>
+    <style name="Body">
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineSpacingExtra">4dp</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+    </style>
+    <style name="Divider">
+        <item name="android:background">@color/divider</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
     </style>
 </resources>

@@ -61,7 +61,7 @@ public class ScreenCaptureService extends Service {
     public static final String EXTRA_USER_SIDE   = "user_side";
     public static final String ACTION_STOP       = "com.opencheps.STOP";
 
-    private static final int[]   ARROW_COLORS = { 0xFF4ADE80, 0xFFFBBF24, 0xFF60A5FA };
+    private static final int[]   ARROW_COLORS = { 0xFF2E90E8, 0xFFD6A64A, 0xFF8FA7B8 };   // azure reads on cream, brown, green and grey boards
     private static final float[] ARROW_WIDTHS = { 18f, 13f, 10f };
     private static final long    SAMPLE_PERIOD_MS = 420;
     private static final int     LOST_BOARD_THRESHOLD = 8;
@@ -449,17 +449,17 @@ public class ScreenCaptureService extends Service {
                             ? (wanted != null ? "Waiting for the board to match your position"
                                               : "Show the starting position to calibrate")
                             : "Calibrate: " + why);
-                    OverlayService.setBoardFrameColor(0x66FFB300);
+                    OverlayService.setBoardFrameColor(0x66D6A64A);
                     return;
                 }
                 Side detected = classifier.bootstrapSide();
                 if (detected != userSide) {
                     classifier.reset();
                     panelStatus("Board is " + detected + " at the bottom — flip board or change colour");
-                    OverlayService.setBoardFrameColor(0x66D32F2F);
+                    OverlayService.setBoardFrameColor(0x66E08D79);
                     return;
                 }
-                OverlayService.setBoardFrameColor(0x6600C853);
+                OverlayService.setBoardFrameColor(0x66C9A96A);
                 if (wanted != null) Prefs.setStartFen(getApplicationContext(), "");   // used once
                 // the calibration position may already contain the opponent's first move
                 confirmedGrid = copyGrid(classifier.bootstrapGrid());

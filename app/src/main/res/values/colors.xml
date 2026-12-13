@@ -1,58 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Deep navy surfaces (same family as the chess apps it sits on top of) -->
-    <color name="bg">#FF0B1424</color>
-    <color name="bg_elevated">#FF101B30</color>
-    <color name="bg_card">#FF132038</color>
-    <color name="surface_variant">#FF1B2B47</color>
-    <color name="surface_container">#FF162540</color>
+    <!-- Warm graphite surfaces -->
+    <color name="bg">#FF121110</color>
+    <color name="bg_elevated">#FF191817</color>
+    <color name="bg_card">#FF1C1B19</color>
+    <color name="surface_variant">#FF262421</color>
+    <color name="surface_container">#FF211F1D</color>
 
-    <!-- Accent: emerald -->
-    <color name="accent">#FF34D399</color>
-    <color name="accent_dark">#FF10B981</color>
-    <color name="accent_container">#FF0B3B2E</color>
-    <color name="on_accent">#FF04281C</color>
-    <color name="primary">#FF34D399</color>
-    <color name="on_primary">#FF04281C</color>
-    <color name="primary_container">#FF0B3B2E</color>
-    <color name="on_primary_container">#FFA7F3D0</color>
+    <!-- Accent: antique brass -->
+    <color name="accent">#FFC9A96A</color>
+    <color name="accent_dark">#FFA88847</color>
+    <color name="accent_container">#FF2E2718</color>
+    <color name="on_accent">#FF1A1408</color>
+    <color name="primary">#FFC9A96A</color>
+    <color name="on_primary">#FF1A1408</color>
+    <color name="primary_container">#FF2E2718</color>
+    <color name="on_primary_container">#FFE6D3A8</color>
 
     <!-- Secondary -->
-    <color name="secondary">#FF9FB0C9</color>
-    <color name="on_secondary">#FF0B1424</color>
-    <color name="secondary_container">#FF24365A</color>
+    <color name="secondary">#FFB4AEA2</color>
+    <color name="on_secondary">#FF121110</color>
+    <color name="secondary_container">#FF33302B</color>
 
-    <!-- Text -->
-    <color name="text_primary">#FFF1F5FB</color>
-    <color name="text_secondary">#FFA9B8CF</color>
-    <color name="text_muted">#FF7487A5</color>
-    <color name="text_hint">#FF52617F</color>
-    <color name="on_surface">#FFE6ECF7</color>
-    <color name="on_surface_variant">#FFA9B8CF</color>
+    <!-- Text (ivory) -->
+    <color name="text_primary">#FFEFEBE3</color>
+    <color name="text_secondary">#FFB4AEA2</color>
+    <color name="text_muted">#FF8E887C</color>
+    <color name="text_hint">#FF6A655C</color>
+    <color name="on_surface">#FFEAE6DD</color>
+    <color name="on_surface_variant">#FFB4AEA2</color>
 
-    <!-- Semantic -->
-    <color name="danger">#FFF87171</color>
-    <color name="danger_container">#FF3B1219</color>
+    <!-- Semantic: sage / amber / terracotta / slate -->
+    <color name="danger">#FFE08D79</color>
+    <color name="danger_container">#FF3A1F19</color>
     <color name="on_danger">#FFFFFFFF</color>
-    <color name="warning">#FFFBBF24</color>
-    <color name="info">#FF60A5FA</color>
-    <color name="success">#FF34D399</color>
+    <color name="warning">#FFD6A64A</color>
+    <color name="info">#FF8FA7B8</color>
+    <color name="success">#FF9DB88A</color>
 
-    <!-- Borders / dividers -->
-    <color name="divider">#FF1F2E4B</color>
-    <color name="stroke">#FF263756</color>
-    <color name="stroke_strong">#FF35496E</color>
-    <color name="outline">#FF35496E</color>
+    <!-- Hairlines -->
+    <color name="divider">#FF2B2926</color>
+    <color name="stroke">#FF34312D</color>
+    <color name="stroke_strong">#FF47433D</color>
+    <color name="outline">#FF47433D</color>
 
-    <!-- Side pills / segmented control -->
-    <color name="pill_white_bg">#FFF1F5FB</color>
-    <color name="pill_white_text">#FF0B1424</color>
-    <color name="pill_black_bg">#FF0B1424</color>
-    <color name="pill_black_text">#FFF1F5FB</color>
-    <color name="pill_unselected_bg">#FF1B2B47</color>
-    <color name="pill_unselected_text">#FF9FB0C9</color>
+    <!-- Selected / unselected chips on the floating panel -->
+    <color name="pill_selected_bg">#FFC9A96A</color>
+    <color name="pill_selected_text">#FF1A1408</color>
+    <color name="pill_unselected_text">#FFB4AEA2</color>
 
     <!-- Floating panel -->
-    <color name="panel_surface">#F20D1830</color>
-    <color name="panel_stroke">#4034D399</color>
+    <color name="panel_surface">#F2161514</color>
+    <color name="panel_stroke">#55C9A96A</color>
 </resources>

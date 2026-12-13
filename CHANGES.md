@@ -1,3 +1,27 @@
+# 0.10.0 - new look ("graphite & brass"), and an answer to "the overlay vanishes when I turn data on"
+
+## Design (complete redo; the layout ids and all behaviour are unchanged)
+* **Palette**: warm graphite surfaces, ivory text, one antique-brass accent; sage / amber / terracotta for good / waiting / problem. Replaces navy + emerald. Every text / background pair passes WCAG AA (most AAA); checked numerically.
+* **Main screen**: no boxed cards - quiet sections with small-caps brass labels separated by hairlines; serif title; segmented controls for colour and engine; thin brass slider; **Start / Stop are a fixed bottom bar** so they are always in reach. Copy rewritten in a calm, sentence-case tone (no emoji-style ticks, no "!").
+* **Floating panel**: flat 16 dp card with a hairline brass outline; header with a small status dot, small-caps name and plain icon buttons (no filled circles); your move in serif as the focal point; evaluation as a quiet outlined figure (sage = good for you, terracotta = bad, amber = level); settings behind the gear; the minimised bubble shows the move in serif.
+* **Arrow** is now azure (readable on cream, brown, green and grey boards, unlike the old green); the board frame follows the palette.
+* **Launcher icon** recoloured (graphite + brass arrow) and its white corner pixels removed (they showed as little white corners on dark backgrounds); the round variant is a real circle.
+* Previews (approximate renderings, not device screenshots): `docs/preview/`.
+
+## "The overlay disappears when I turn on mobile data and enter the game"
+Android ends background apps on phones with little RAM; turning on data wakes every syncing app (WhatsApp, Telegram ...) and the game then loads its online screens and ads. OpenCheps (and its overlay) goes with them, or a phone-manager / cleaner app force-closes it. Two additions:
+* **The main screen now says why**: a line such as "Android closed OpenCheps to free memory (3 min ago)" (Android 11+; only for times it was running, not idle).
+* **"Keep running" section**: one button for Android's "unrestricted battery use" setting (the normal fix for apps being closed in the background) and the advice to lock the app in the recent-apps list. New permission `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+If the overlay still goes: open OpenCheps, read that line and tap Share debug log (it now contains Android's exit reasons).
+
+## Checks
+All 10 desktop checks pass; resource references (including the new styles and ids) verified; `findViewById` types cross-checked per layout (41 calls); WCAG contrast table verified.
+
+## Not verified here
+The layouts were never rendered by Android (previews are my own renderings from the same colours and sizes); no device. The cause of the data-toggle problem is not proven - the new line and log are there to prove it.
+
+---
+
 # 0.9.1 - blinking panel, vanishing overlay, Stockfish switch
 
 Reported: (1) the floating overlay blinks (disappears / reappears); (2) it sometimes disappears when mobile data is switched on or when a game starts; (3) picking Stockfish sometimes does not work or the overlay goes away.
