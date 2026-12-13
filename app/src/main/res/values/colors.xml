@@ -52,4 +52,6 @@
     <!-- Floating panel -->
     <color name="panel_surface">#F2161514</color>
     <color name="panel_stroke">#55C9A96A</color>
+    <color name="pill_black_bg">#FF121110</color>
+    <color name="pill_white_bg">#FFEFEBE3</color>
 </resources>
