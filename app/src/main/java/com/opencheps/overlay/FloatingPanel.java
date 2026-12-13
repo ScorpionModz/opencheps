@@ -50,9 +50,13 @@ public class FloatingPanel {
     private View bubbleIcon;
     private ImageButton toggleBtn;
     private boolean paused = false;
-    private boolean collapsed = false;
+    private boolean collapsed = false;           // the bubble is what is on screen
     private boolean dragging = false;
-    private boolean userCollapsed = false;       // the user chose the bubble (do not auto-expand)
+    private boolean userCollapsed = false;       // the user pressed minimise
+    private boolean settingsOpen = false;        // gear: side + engine rows
+    private View settingsBox;
+    private int lastCardH;                       // height of the expanded card when last measured
+    private long lastDockMs;
     private Side userSide = Side.WHITE;
     private int screenW, screenH;
     private Rect lastBoard;
@@ -78,6 +82,7 @@ public class FloatingPanel {
         bubbleIcon  = root.findViewById(R.id.panelBubbleIcon);
         bubbleMove  = root.findViewById(R.id.panelBubbleMove);
         resultBox   = root.findViewById(R.id.panelResult);
+        settingsBox = root.findViewById(R.id.panelSettings);
         statusTv    = root.findViewById(R.id.panelStatus);
         evalTv      = root.findViewById(R.id.panelEval);
         moveTv      = root.findViewById(R.id.panelMove);
@@ -91,6 +96,7 @@ public class FloatingPanel {
         ImageButton stopBtn  = root.findViewById(R.id.panelStop);
         ImageButton recalBtn = root.findViewById(R.id.panelRecal);
         ImageButton minBtn   = root.findViewById(R.id.panelCollapse);
+        ImageButton gearBtn  = root.findViewById(R.id.panelSettingsBtn);
 
         toggleBtn.setOnClickListener(v -> {
             paused = !paused;
@@ -102,8 +108,19 @@ public class FloatingPanel {
         });
         stopBtn.setOnClickListener(v -> { if (listener != null) listener.onStop(); });
         recalBtn.setOnClickListener(v -> { if (listener != null) listener.onRecalibrate(); });
-        minBtn.setOnClickListener(v -> { userCollapsed = true; setCollapsed(true); });
-        bubble.setOnClickListener(v -> { userCollapsed = false; setCollapsed(false); });
+        minBtn.setOnClickListener(v -> { userCollapsed = true; root.post(this::applyDock); });
+        bubble.setOnClickListener(v -> {
+            userCollapsed = false;
+            root.post(() -> {
+                applyDock();
+                // still a bubble after the tap = there is no room for the card next to the board
+                root.postDelayed(() -> {
+                    if (collapsed && root != null)
+                        android.widget.Toast.makeText(ctx, "No room for the panel next to the board", android.widget.Toast.LENGTH_SHORT).show();
+                }, 250);
+            });
+        });
+        gearBtn.setOnClickListener(v -> setSettingsOpen(!settingsOpen));
         sideWhiteTv.setOnClickListener(v -> chooseSide(Side.WHITE));
         sideBlackTv.setOnClickListener(v -> chooseSide(Side.BLACK));
         if (engSfTv != null) engSfTv.setOnClickListener(v -> chooseEngine(Prefs.ENGINE_STOCKFISH));
@@ -177,57 +194,73 @@ public class FloatingPanel {
     /** Called with the board's rectangle (screen pixels) every time the board is located. */
     public void keepOffBoard(final Rect board) {
         if (root == null || board == null) return;
+        boolean same = lastBoard != null && lastBoard.equals(board);
+        long now = android.os.SystemClock.uptimeMillis();
         lastBoard = new Rect(board);
+        if (same && now - lastDockMs < 2000) return;       // nothing changed: do not churn the window
         root.post(this::applyDock);
     }
 
+    private PanelPlacement.Board boardOrNull() {
+        Rect b = lastBoard;
+        return b == null ? null : new PanelPlacement.Board(b.left, b.top, b.right, b.bottom);
+    }
+
+    /**
+     * Put the panel where it neither covers the board nor flips between card and bubble.
+     * All decisions are made by {@link PanelPlacement} (pure, unit-tested).
+     */
     private void applyDock() {
         if (root == null || lp == null || dragging) return;
-        int w = root.getWidth(), h = root.getHeight();
-        if (w <= 0 || h <= 0) { root.postDelayed(this::applyDock, 120); return; }
+        lastDockMs = android.os.SystemClock.uptimeMillis();
         int sw = screenW > 0 ? screenW : ctx.getResources().getDisplayMetrics().widthPixels;
         int sh = screenH > 0 ? screenH : ctx.getResources().getDisplayMetrics().heightPixels;
-        int m = dp(8), top = dp(28);          // keep clear of the status bar / notch
+        int cardW = dp(276);
+        if (!collapsed && card.getHeight() > 0) lastCardH = card.getHeight();
+        int cardH = lastCardH > 0 ? lastCardH : dp(170);
+        if (!collapsed && root.getHeight() <= 0) { root.postDelayed(this::applyDock, 120); return; }
 
-        int x = Math.max(m, Math.min(lp.x, sw - w - m));          // never off the screen sideways
-        int y = Math.max(top, Math.min(lp.y, sh - h - m));
-        if (lastBoard != null) {
-            Rect board = new Rect(lastBoard);
-            board.inset(-dp(4), -dp(4));
-            Rect me = new Rect(x, y, x + w, y + h);
-            if (Rect.intersects(me, board)) {
-                int above = board.top - top - m, below = sh - board.bottom - m;
-                if (above >= h && above >= below) {
-                    y = board.top - h - m;
-                } else if (below >= h) {
-                    y = board.bottom + m;
-                } else if (above >= h) {
-                    y = board.top - h - m;
-                } else if (!collapsed) {
-                    setCollapsed(true);          // no room for the card: shrink to the bubble, then re-dock
-                    return;
-                } else {
-                    y = above >= below ? Math.max(top, board.top - h - m) : Math.min(sh - h - m, board.bottom + m);
-                }
-            } else if (collapsed && !userCollapsed) {
-                // there is room again (e.g. the board moved): bring the card back
-                int need = dp(270);
-                if (board.top - top - m >= need || sh - board.bottom - m >= need) { setCollapsed(false); return; }
-            }
+        PanelPlacement.Result r = PanelPlacement.place(sw, sh, dp(28), dp(8), lp.x, lp.y,
+                cardW, cardH, dp(56), boardOrNull(), collapsed, userCollapsed);
+
+        if (r.bubble && !collapsed && !userCollapsed && settingsOpen) {
+            setSettingsOpen(false);                         // too tall with the settings: close them first
+            return;
         }
-        if (x != lp.x || y != lp.y) {
-            lp.x = x; lp.y = y;
+        if (r.bubble != collapsed) {
+            collapsed = r.bubble;
+            card.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+            bubble.setVisibility(collapsed ? View.VISIBLE : View.GONE);
+            root.post(this::applyDock);                     // size changed: place again once laid out
+            return;
+        }
+        if (r.x != lp.x || r.y != lp.y) {
+            lp.x = r.x; lp.y = r.y;
             try { wm.updateViewLayout(root, lp); } catch (Exception ignored) {}
         }
     }
 
-    private void setCollapsed(boolean c) {
-        collapsed = c;
-        if (root == null) return;
+    private void setSettingsOpen(boolean open) {
+        settingsOpen = open;
+        if (settingsBox != null) settingsBox.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (root != null) root.post(() -> { lastCardH = 0; root.post(this::applyDock); });
+    }
+
+    /**
+     * Re-add the panel window if the system dropped it (some phones remove overlay windows when
+     * the app is in the background or the network / display configuration changes).
+     */
+    public void ensureAttached() {
+        if (root == null || lp == null) return;
         root.post(() -> {
-            card.setVisibility(collapsed ? View.GONE : View.VISIBLE);
-            bubble.setVisibility(collapsed ? View.VISIBLE : View.GONE);
-            root.post(this::applyDock);
+            try {
+                if (!root.isAttachedToWindow()) {
+                    wm.addView(root, lp);
+                    com.opencheps.util.DebugLog.add("panel window was gone - re-added");
+                }
+            } catch (Exception e) {
+                com.opencheps.util.DebugLog.add("panel re-add failed: " + e);
+            }
         });
     }
 
@@ -282,20 +315,21 @@ public class FloatingPanel {
         renderEngineToggle();
     }
 
-    /** Could the panel be on top of the board right now (or is the board still unknown)? */
+    /**
+     * Is the panel on top of the (known) board right now? An unknown board counts as "no": hiding the
+     * panel on every capture while there is no board to protect (the chess app is not open yet) made
+     * it blink forever.
+     */
     public boolean mayCoverBoard() {
         if (root == null || lp == null) return false;
-        Rect board = lastBoard;
-        if (board == null) return true;                       // board not found yet: be safe
         int w = root.getWidth(), h = root.getHeight();
-        if (w <= 0 || h <= 0) return true;
-        return Rect.intersects(new Rect(lp.x, lp.y, lp.x + w, lp.y + h), board);
+        if (w <= 0 || h <= 0) return false;
+        return PanelPlacement.overlaps(lp.x, lp.y, w, h, boardOrNull());
     }
 
     /**
      * Main thread: make the panel invisible for a moment so the screen capture does not see it.
-     * Only done when it could actually be over the board - a panel parked off the board stays put
-     * (hiding it on every clean frame would make it flicker).
+     * Only done when it really is over the board; a panel parked off the board is never hidden.
      */
     public void setCaptureHiddenNow(boolean hidden) {
         if (root == null) return;

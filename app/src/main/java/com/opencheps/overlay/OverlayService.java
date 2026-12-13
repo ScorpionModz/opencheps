@@ -24,6 +24,7 @@ public class OverlayService extends Service {
     private WindowManager wm;
     private ArrowOverlayView arrows;
     private FloatingPanel panel;
+    private WindowManager.LayoutParams arrowsLp;
 
     @Nullable @Override public IBinder onBind(Intent i) { return null; }
 
@@ -57,6 +58,7 @@ public class OverlayService extends Service {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
 
+        arrowsLp = lp;
         try { wm.addView(arrows, lp); }
         catch (Exception e) { Log.e(TAG, "addView arrows failed", e); }
 
@@ -64,7 +66,33 @@ public class OverlayService extends Service {
         panel.attach();
     }
 
+    /**
+     * Started by ScreenCaptureService only. If Android ever restarts it on its own (after killing the
+     * process) it must NOT come back as a lone, dead panel - that looked like the overlay
+     * "disappearing and reappearing".
+     */
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_NOT_STICKY;
+    }
+
+    /** Re-add the overlay windows if the system dropped them. Cheap; called a few times a second. */
+    public static void ensureAttached() {
+        OverlayService s = instance;
+        if (s == null) return;
+        FloatingPanel p = s.panel;
+        if (p != null) p.ensureAttached();
+        final ArrowOverlayView a = s.arrows;
+        final WindowManager.LayoutParams lp = s.arrowsLp;
+        if (a != null && lp != null) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try { if (!a.isAttachedToWindow()) { s.wm.addView(a, lp); com.opencheps.util.DebugLog.add("arrow window was gone - re-added"); } }
+                catch (Exception e) { com.opencheps.util.DebugLog.add("arrow window re-add failed: " + e); }
+            });
+        }
+    }
+
     @Override public void onDestroy() {
+        com.opencheps.util.DebugLog.add("OverlayService.onDestroy");
         try { if (arrows != null) wm.removeView(arrows); } catch (Exception ignored) {}
         if (panel != null) panel.detach();
         instance = null;

@@ -1,3 +1,32 @@
+# 0.9.1 - blinking panel, vanishing overlay, Stockfish switch
+
+Reported: (1) the floating overlay blinks (disappears / reappears); (2) it sometimes disappears when mobile data is switched on or when a game starts; (3) picking Stockfish sometimes does not work or the overlay goes away.
+
+## Causes found and fixed
+| # | Cause | Fix |
+|---|---|---|
+| 1a | **Hide-for-capture blink.** While the board was not found yet (e.g. OpenCheps started before the chess app is on screen) the panel counted as "might be covering the board" and was hidden for ~180 ms on EVERY capture - a blink every half second. | An unknown board never counts as covered. The panel is only hidden for a capture when it really overlaps the known board (it normally never does). |
+| 1b | **Card <-> bubble flip-flop.** The engine pills made the card taller than the room above the board on a tall phone (about 259 dp above the board vs a ~310 dp card); the dock code then collapsed and re-expanded. | The placement decision is now one pure function (`PanelPlacement`) that depends only on the geometry, so it cannot flip-flop; the default card is compact (about 165 dp: side + engine rows moved behind the gear button) so it fits. Tested on 4,637 screen / board / panel combinations: never over the board when a side has room, and placing twice always gives the same answer. |
+| 1c | Arrows vanished for ~180 ms every 2.5 s (forced clean frame). | Every 8 s. |
+| 2a | Android ended the screen capture (the cast chip, screen lock, another app casting ...) and the service silently removed everything. | The panel now stays and says "Screen capture was stopped by Android - open OpenCheps and tap Start again" (it closes itself after 5 min). |
+| 2b | `OverlayService` is restarted by Android on its own after a process kill (default sticky): a lone, dead panel could come back - which looked like disappear / reappear. | `START_NOT_STICKY`. |
+| 2c | Some phones drop overlay windows. | A watchdog (every 3 s) re-adds the panel / arrow window if the system removed it. |
+| 2d | Memory: Stockfish hash 48 MB (its NNUE nets are large too) + Carballo 32 MB + the app, on a phone that is also running a chess app: Android kills the app and the overlay with it. | Stockfish hash 16 MB, Carballo 16 MB, `largeHeap`. |
+| 3a | Stockfish was started on the sampling thread (freezes everything while it loads) and a failed start left a half-started Stockfish process running (RAM leak). | Started on the engine thread; a failed start kills its process. |
+| 3b | A failed switch just flipped the pill back with no reason. | The status says why: "Stockfish is not in this APK (libstockfish.so missing)", or "Stockfish failed to start (... exited at start, code 132, illegal instruction: this CPU cannot run this build)". |
+
+## Diagnostics (so the next report is precise)
+* The debug log is now **written to a file**, so it survives the app being killed or crashing; crashes (with stack trace), low-memory events, "service destroyed because ...", projection stops and Stockfish failures are logged.
+* **Share debug log** also adds Android's own record of why the app's process ended the last times (LOW_MEMORY / CRASH / USER_REQUESTED ... on Android 11+). That tells a crash from a memory kill from the system ending the capture.
+
+## Checks
+`bash tools/run_checks.sh` (10 checks, all pass): new `PanelPlacementCheck`; `StockfishProtocolCheck` now also covers a binary that dies at start; `CarballoCheck` no longer demands one specific winning move.
+
+## Not verified here
+No device: the Android classes are type-checked and the placement / engine logic is tested on a desktop, but the panel on a real screen, the system ending the capture, and a real low-memory kill could not be reproduced here.
+
+---
+
 # 0.9.0 - Carballo replaces the built-in engine (merged with your Carballo version)
 
 Your zip was built on my 0.7.0, so it lacked the 0.8.0 fixes. Merged both: the 0.8.0 base (panel kept off the board, static-screen stall fix, detector fixes, new design, debug log) + your Carballo work.

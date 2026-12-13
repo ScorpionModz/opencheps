@@ -21,6 +21,7 @@ J="java -Djava.awt.headless=true"
 run resources            python3 tools/check_resources.py
 
 SP="-sourcepath tools/stubs:app/src/main/java"
+javac -d $OUT/place app/src/main/java/com/opencheps/overlay/PanelPlacement.java tools/PanelPlacementCheck.java && run panel-placement java -cp $OUT/place PanelPlacementCheck
 javac -d $OUT/rules   $V/ChessRules.java tools/ChessRulesCheck.java                                    && run rules      java -cp $OUT/rules ChessRulesCheck
 javac -nowarn -d $OUT/carballo $SP tools/CarballoCheck.java 2>/dev/null                               && run carballo   java -cp $OUT/carballo CarballoCheck
 javac -nowarn -d $OUT/sim      $SP tools/GameSimCheck.java 2>/dev/null                                && run gamesim    java -cp $OUT/sim GameSimCheck 7 12 0.2

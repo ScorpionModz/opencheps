@@ -69,7 +69,7 @@ public class ScreenCaptureService extends Service {
     /** How long the overlay stays hidden before we grab a "clean" frame. */
     private static final long    CLEAN_SETTLE_MS = 180;   // long enough for the compositor to apply a hide (arrows / panel)
     /** While arrows are up we re-check with a clean frame at least this often. */
-    private static final long    FORCE_CLEAN_EVERY_MS = 2500;
+    private static final long    FORCE_CLEAN_EVERY_MS = 8000;   // the arrows vanish for ~180 ms at each clean frame: keep that rare
     /** Identical unclear frames before we trust the screen over our own state. */
     private static final int     RESYNC_AFTER = 3;
     /** Longest run of moves we try to explain between two confirmed frames (you + bot + you...). */
@@ -88,13 +88,40 @@ public class ScreenCaptureService extends Service {
     private HandlerThread    engineThread;
     private Handler          engineHandler;
 
-    private Engine           engine;
+    private volatile Engine  engine;
     /** Pure-Java engine: the helper for the quick first arrow / safety net, and a choice of its own. */
     private CarballoEngine   carballo;
     /** Set when the running search was aborted on purpose (its empty answer is not an error). */
     private volatile boolean searchAborted;
+    /** Why the service is stopping (for the debug log). */
+    private String stopReason = "unknown";
+    /** The system ended the screen capture: nothing is captured any more, but the panel stays to say so. */
+    private volatile boolean captureEnded;
+
+    private void stopWithReason(String why) {
+        stopReason = why;
+        DebugLog.add("stopping: " + why);
+        stopSelf();
+    }
+
+    /**
+     * Android ended the screen capture (the user tapped the cast chip, the screen locked, another app
+     * started casting, ...). Do NOT silently remove everything - that looked like "the overlay just
+     * disappears". Keep the panel up and say what happened; the user restarts from OpenCheps.
+     */
+    private void onProjectionStopped() {
+        if (destroyed || captureEnded) return;
+        captureEnded = true;
+        DebugLog.add("MediaProjection stopped by Android / the user - capture ended");
+        if (worker != null) worker.removeCallbacksAndMessages(null);
+        abortEngine();
+        OverlayService.clearAll();
+        panelStatus("Screen capture was stopped by Android — open OpenCheps and tap Start again");
+        // do not leave a dead panel around forever
+        new Handler(getMainLooper()).postDelayed(() -> { if (!destroyed) stopWithReason("capture ended 5 min ago"); }, 5 * 60_000L);
+    }
     private volatile boolean destroyed;
-    private boolean engineReady;
+    private volatile boolean engineReady;
     private volatile boolean engineBusy = false;
     private PieceClassifier  classifier;
     private Bitmap reusableBmp;
@@ -136,14 +163,14 @@ public class ScreenCaptureService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopSelf();
+            stopWithReason("Stop in the notification");
             return START_NOT_STICKY;
         }
 
         // A MediaProjection grant cannot be re-used after the process was killed, and
         // START_STICKY used to hand us a null intent here (-> NullPointerException).
         if (intent == null) {
-            stopSelf();
+            stopWithReason("restarted without a screen-capture grant");
             return START_NOT_STICKY;
         }
 
@@ -160,12 +187,13 @@ public class ScreenCaptureService extends Service {
         projection = mpm.getMediaProjection(resultCode, data);
         if (projection == null) {
             Log.e(TAG, "MediaProjection acquisition failed");
-            stopSelf();
+            stopWithReason("MediaProjection acquisition failed");
             return START_NOT_STICKY;
         }
         projection.registerCallback(new MediaProjection.Callback() {
-            @Override public void onStop() { stopSelf(); }
+            @Override public void onStop() { onProjectionStopped(); }
         }, null);
+        DebugLog.add("service started; side " + userSide + ", Android " + Build.VERSION.SDK_INT);
 
         workerThread = new HandlerThread("oc-worker", Thread.NORM_PRIORITY + 1);
         workerThread.start();
@@ -177,7 +205,7 @@ public class ScreenCaptureService extends Service {
 
         classifier = new PieceClassifier();
 
-        worker.post(this::startChosenEngine);
+        engineHandler.post(this::startChosenEngine);      // Stockfish takes a while to load: not on the sampling thread
 
         setupVirtualDisplay();
         wirePanel();
@@ -211,7 +239,7 @@ public class ScreenCaptureService extends Service {
                             panelStatus("Resumed");
                         }
                     }
-                    @Override public void onStop() { stopSelf(); }
+                    @Override public void onStop() { stopWithReason("panel stop button"); }
                     @Override public void onRecalibrate() {
                         classifier.reset();
                         resetGameState();
@@ -220,7 +248,10 @@ public class ScreenCaptureService extends Service {
                     }
                     @Override public void onEngineChange(String engineId) {
                         // Mid-session switch: no need to Stop/Start the whole service
-                        if (worker != null) worker.post(() -> switchEngine(engineId));
+                        if (worker != null) worker.post(() -> {
+                            abortEngine();                    // free the engine thread, then switch there
+                            if (engineHandler != null) engineHandler.post(() -> switchEngine(engineId));
+                        });
                     }
                     @Override public void onSideChange(Side newSide) {
                         userSide = newSide;
@@ -259,9 +290,19 @@ public class ScreenCaptureService extends Service {
     }
 
     private final Runnable sampleLoop = new Runnable() {
+        private long lastWatchdogMs;
         @Override public void run() {
+            if (captureEnded || destroyed) return;
             try { if (!paused) sampleOnce(); else drainReader(); }
-            catch (Throwable t) { Log.e(TAG, "sample error", t); }
+            catch (Throwable t) {
+                Log.e(TAG, "sample error", t);
+                DebugLog.add("sample error: " + t);
+            }
+            long now = SystemClock.uptimeMillis();
+            if (now - lastWatchdogMs > 3000) {          // the system sometimes drops overlay windows
+                lastWatchdogMs = now;
+                OverlayService.ensureAttached();
+            }
             if (worker != null) worker.postDelayed(this, SAMPLE_PERIOD_MS);
         }
     };
@@ -542,13 +583,14 @@ public class ScreenCaptureService extends Service {
         HybridEngine h = engine instanceof HybridEngine ? (HybridEngine) engine : null;
         if (h == null || !h.hasStockfish()) { engineReady = true; return; }
         engineReady = false;
+        StockfishEngine sf = new StockfishEngine();
         try {
-            StockfishEngine sf = new StockfishEngine();
             sf.start(getApplicationContext());
             h.setStockfish(sf);
             engineReady = true;
             panelStatus("Stockfish restarted");
         } catch (Throwable e) {
+            try { sf.stop(); } catch (Throwable ignored) {}
             Log.e(TAG, "Stockfish restart failed, continuing on Carballo", e);
             DebugLog.add("Stockfish restart failed: " + e);
             switchedToCarballoBecauseStockfishFailed(h);
@@ -565,13 +607,38 @@ public class ScreenCaptureService extends Service {
     }
 
     /**
+     * Start Stockfish and give it to the hybrid engine.
+     * @return null on success, otherwise a short human-readable reason (already in the debug log)
+     */
+    private String tryStartStockfish(HybridEngine h) {
+        java.io.File bin = new java.io.File(getApplicationInfo().nativeLibraryDir, "libstockfish.so");
+        if (!bin.exists()) {
+            DebugLog.add("Stockfish not in this APK: " + bin + " missing");
+            return "Stockfish is not in this APK (libstockfish.so missing)";
+        }
+        StockfishEngine sf = new StockfishEngine();
+        try {
+            sf.start(getApplicationContext());
+            h.setStockfish(sf);
+            return null;
+        } catch (Throwable e) {
+            try { sf.stop(); } catch (Throwable ignored) {}      // never leave a half-started process eating RAM
+            String m = String.valueOf(e.getMessage());
+            if (m.length() > 90) m = m.substring(0, 90);
+            Log.w(TAG, "Stockfish failed to start: " + e);
+            DebugLog.add("Stockfish failed to start: " + e);
+            return "Stockfish failed to start (" + m + ")";
+        }
+    }
+
+    /**
      * Start the engine chosen on the main screen. Carballo (pure Java) is always created: it gives the
      * instant first arrow, backs Stockfish up, and IS the engine when the user picks Carballo.
      */
     private void startChosenEngine() {
         String choice = Prefs.engine(getApplicationContext());
         try {
-            carballo = new CarballoEngine(32);
+            carballo = new CarballoEngine(16);        // small hash: a phone running a chess app is short of memory
         } catch (Throwable t) {
             Log.e(TAG, "Carballo failed to start", t);
             DebugLog.add("Carballo failed to start: " + t);
@@ -582,18 +649,13 @@ public class ScreenCaptureService extends Service {
         HybridEngine h = new HybridEngine(carballo, null);
         engine = h;
         if (Prefs.ENGINE_STOCKFISH.equals(choice)) {
-            try {
-                StockfishEngine sf = new StockfishEngine();
-                sf.start(getApplicationContext());
-                h.setStockfish(sf);
-            } catch (Throwable e) {
-                Log.w(TAG, "Stockfish unavailable, using Carballo: " + e.getMessage());
-                DebugLog.add("Stockfish unavailable: " + e.getMessage());
+            String why = tryStartStockfish(h);
+            if (why != null) {
                 Prefs.setEngine(getApplicationContext(), Prefs.ENGINE_CARBALLO);
                 FloatingPanel p = OverlayService.panel();
                 if (p != null) p.setEngine(Prefs.ENGINE_CARBALLO);
                 engineReady = true;
-                panelStatus("Carballo ready (no Stockfish) · you play " + userSide);
+                panelStatus("Carballo ready · " + why);
                 return;
             }
         }
@@ -612,14 +674,14 @@ public class ScreenCaptureService extends Service {
         if (Prefs.ENGINE_CARBALLO.equals(engineId)) {
             h.setStockfish(null);                         // stops the Stockfish process
         } else {
-            try {
-                StockfishEngine sf = new StockfishEngine();
-                sf.start(getApplicationContext());
-                h.setStockfish(sf);
-            } catch (Throwable e) {
-                Log.w(TAG, "switch to Stockfish failed: " + e.getMessage());
-                DebugLog.add("switch to Stockfish failed: " + e.getMessage());
-                switchedToCarballoBecauseStockfishFailed(h);
+            String why = tryStartStockfish(h);
+            if (why != null) {
+                h.setStockfish(null);
+                Prefs.setEngine(getApplicationContext(), Prefs.ENGINE_CARBALLO);
+                FloatingPanel p = OverlayService.panel();
+                if (p != null) p.setEngine(Prefs.ENGINE_CARBALLO);
+                engineReady = true;
+                panelStatus("Carballo ready · " + why);
                 return;
             }
         }
@@ -1081,7 +1143,18 @@ public class ScreenCaptureService extends Service {
         startService(new Intent(this, com.opencheps.overlay.OverlayService.class));
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) DebugLog.add("service: onTrimMemory level " + level);
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        DebugLog.add("service: onTaskRemoved (app swiped away from recents)");
+        super.onTaskRemoved(rootIntent);
+    }
+
     @Override public void onDestroy() {
+        DebugLog.add("ScreenCaptureService.onDestroy (" + stopReason + ")");
         destroyed = true;
         if (worker != null) worker.removeCallbacksAndMessages(null);
         if (engineHandler != null) engineHandler.removeCallbacksAndMessages(null);

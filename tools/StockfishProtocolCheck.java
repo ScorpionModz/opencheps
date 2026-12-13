@@ -77,6 +77,19 @@ public class StockfishProtocolCheck {
         long s0 = System.currentTimeMillis();
         e.stop();
         check("stop() returns promptly", System.currentTimeMillis() - s0 < 3000, "");
+        // A binary that dies at once (e.g. illegal instruction) must give a clear error, fast - and leave nothing running
+        File dead = Files.createTempDirectory("deadsf").toFile();
+        File deadBin = new File(dead, "libstockfish.so");
+        Files.write(deadBin.toPath(), "#!/bin/sh\nexit 132\n".getBytes());
+        deadBin.setExecutable(true);
+        Context.nativeDir = dead; Context.filesDir = dead;
+        StockfishEngine d = new StockfishEngine();
+        long t1 = System.currentTimeMillis();
+        String msg = "";
+        try { d.start(new Context()); } catch (Exception ex) { msg = String.valueOf(ex.getMessage()); }
+        long dt1 = System.currentTimeMillis() - t1;
+        check("dead binary: clear error, with the exit code, within 3 s", msg.contains("132") && dt1 < 3000, dt1 + " ms: " + msg);
+        d.stop();
         System.out.println(fails == 0 ? "ALL OK" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }

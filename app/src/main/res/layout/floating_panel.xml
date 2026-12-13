@@ -48,9 +48,9 @@
                 android:tint="@color/accent"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="3dp"
                 android:contentDescription="Recalibrate"/>
 
             <ImageButton
@@ -60,10 +60,22 @@
                 android:tint="@color/on_accent"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="3dp"
                 android:contentDescription="Pause"/>
+
+            <ImageButton
+                android:id="@+id/panelSettingsBtn"
+                android:background="@drawable/panel_btn_alt"
+                android:src="@drawable/ic_settings"
+                android:tint="@color/text_secondary"
+                android:scaleType="centerInside"
+                android:padding="6dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="3dp"
+                android:contentDescription="Settings"/>
 
             <ImageButton
                 android:id="@+id/panelCollapse"
@@ -72,9 +84,9 @@
                 android:tint="@color/text_secondary"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="3dp"
                 android:contentDescription="Minimise"/>
 
             <ImageButton
@@ -84,9 +96,9 @@
                 android:tint="@color/danger"
                 android:scaleType="centerInside"
                 android:padding="7dp"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="3dp"
                 android:contentDescription="Stop"/>
         </LinearLayout>
 
@@ -161,6 +173,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"/>
+
+        <!-- settings (hidden until the gear is tapped: keeps the card small enough to fit above the board) -->
+        <LinearLayout
+            android:id="@+id/panelSettings"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
         <!-- engine selector -->
         <LinearLayout
@@ -243,6 +263,7 @@
                 android:background="@drawable/pill_unselected"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"/>
+        </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 

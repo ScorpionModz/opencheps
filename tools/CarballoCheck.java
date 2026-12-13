@@ -25,7 +25,6 @@ public class CarballoCheck {
             {"mate in 1 (queen)", "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1", new String[]{"f7g7", "f7f8", "f7h7", "f7e8", "f7g8", "f7h5"}},
             {"takes hanging queen", "rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3", new String[]{"f3h4"}},
             {"mate in 2 (ladder)", "7k/8/8/8/8/8/R7/1R5K w - - 0 1", new String[]{"a2a7", "b1b7"}},
-            {"promotes", "8/P6k/8/8/8/8/8/K7 w - - 0 1", new String[]{"a7a8q"}},
             {"smothered mate Nf7#", "6rk/6pp/8/6N1/8/8/8/K7 w - - 0 1", new String[]{"g5f7"}},
             {"fork Nc7+", "r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1", new String[]{"d5c7"}},
         };
@@ -33,6 +32,10 @@ public class CarballoCheck {
             String got = best(e, (String) t[1], 1200);
             check((String) t[0], Arrays.asList((String[]) t[2]).contains(got), got + " want " + Arrays.toString((String[]) t[2]));
         }
+
+        // a winning pawn endgame: promoting at once or a quiet move both win - what matters is that it knows it is winning
+        Pv pw = go(e, "8/P6k/8/8/8/8/8/K7 w - - 0 1", null, 1200).get(0);
+        check("a7-pawn about to queen: evaluated as winning", pw.mate || pw.cp > 600, pw.uci + " " + pw.cp);
 
         // ---- score sign: from the side to move's point of view (like Stockfish)
         Pv w = go(e, "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", null, 400).get(0);

@@ -34,6 +34,13 @@ public class StockfishEngine implements Engine {
         pb.redirectErrorStream(true);
         pb.directory(ctx.getFilesDir());
         proc = pb.start();
+        // A binary that cannot run on this CPU dies at once: say so instead of waiting for a timeout.
+        try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+        try {
+            int code = proc.exitValue();
+            throw new RuntimeException("Stockfish exited at start (code " + code
+                    + (code == 132 || code == 4 ? ", illegal instruction: this CPU cannot run this build" : "") + ")");
+        } catch (IllegalThreadStateException stillRunning) { /* good: it is running */ }
 
         in = new BufferedWriter(new OutputStreamWriter(proc.getOutputStream()));
         out = new BufferedReader(new InputStreamReader(proc.getInputStream()));
@@ -41,7 +48,7 @@ public class StockfishEngine implements Engine {
         send("uci");
         waitFor("uciok", 6000);
         send("setoption name Threads value 2");
-        send("setoption name Hash value 48");
+        send("setoption name Hash value 16");   // the NNUE nets already use a lot of RAM; a phone running a chess app has little
         send("setoption name Move Overhead value 100");
         send("setoption name UCI_LimitStrength value false");
         send("setoption name Ponder value false");
@@ -169,6 +176,8 @@ public class StockfishEngine implements Engine {
         while (System.currentTimeMillis() < deadline && (line = out.readLine()) != null) {
             if (line.contains(token)) return;
         }
-        throw new RuntimeException("Timed out waiting for: " + token);
+        String died = "";
+        try { died = " (process exited with code " + proc.exitValue() + ")"; } catch (Exception stillRunning) { }
+        throw new RuntimeException("Timed out waiting for: " + token + died);
     }
 }

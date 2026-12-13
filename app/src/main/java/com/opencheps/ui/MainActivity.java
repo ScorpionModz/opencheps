@@ -136,7 +136,7 @@ public class MainActivity extends AppCompatActivity {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_SUBJECT, "OpenCheps debug log");
-            send.putExtra(Intent.EXTRA_TEXT, com.opencheps.util.DebugLog.dump());
+            send.putExtra(Intent.EXTRA_TEXT, com.opencheps.util.ExitReasons.describe(this) + "\n" + com.opencheps.util.DebugLog.dump());
             startActivity(Intent.createChooser(send, "Share debug log"));
         });
 
