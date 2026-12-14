@@ -1,3 +1,11 @@
+# 0.10.1 - getting the APK onto the phone reliably
+
+Reported: extracting the downloaded `...arm64-v8a-debug.zip` fails with "invalid stored block lengths". That is a damaged zip (an interrupted / patchy download), not a problem in the app.
+* Every CI build is now also published as a **GitHub Release**: the APK downloads directly (no zip to extract), with `SHA256SUMS.txt` to verify it.
+* Workflow artifacts are stored without re-compressing the already-compressed APKs.
+
+---
+
 # 0.10.0 - new look ("graphite & brass"), and an answer to "the overlay vanishes when I turn data on"
 
 ## Design (complete redo; the layout ids and all behaviour are unchanged)
