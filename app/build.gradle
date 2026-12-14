@@ -10,8 +10,8 @@ android {
         applicationId "com.opencheps"
         minSdk 26
         targetSdk 34
-        versionCode 9
-        versionName "0.10.1"
+        versionCode 10
+        versionName "0.10.2"
     }
 
     buildTypes {

@@ -1,3 +1,20 @@
+# 0.10.2 - CI failed on "pill_black_bg / pill_white_bg does not exist"
+
+Cause: 0.10.0 deleted `pill_white.xml` and `pill_black.xml` and the colours they used. Copying a new zip over an existing repo does NOT delete files the new version removed, so the two old drawables stayed and pointed at colours that no longer exist (the resource check in CI caught it; a real build would have failed too).
+* The two retired colours are defined again (marked as legacy), so leftover files can no longer break the build. Tested by recreating a repo with the leftovers present: all 10 checks pass.
+* `setup-java` v4 -> v5 (the deprecation warning in the Actions log). The "Node.js 20" warning is only a notice from GitHub; the build still runs.
+* The resource checker now explains that an unfamiliar file in its error list may be left over from an older version.
+
+## Stale files (safe to delete from your repo; nothing needs them any more)
+| File | Removed in |
+|---|---|
+| `app/src/main/res/drawable/pill_white.xml`, `pill_black.xml` | 0.10.0 |
+| `app/src/main/java/com/opencheps/engine/BuiltinEngine.java` | 0.9.0 (replaced by Carballo) |
+| `tools/EngineCheck.java` | 0.9.0 |
+After deleting the two pill files you may also delete the two "legacy" colours at the end of `values/colors.xml`.
+
+---
+
 # 0.10.1 - getting the APK onto the phone reliably
 
 Reported: extracting the downloaded `...arm64-v8a-debug.zip` fails with "invalid stored block lengths". That is a damaged zip (an interrupted / patchy download), not a problem in the app.

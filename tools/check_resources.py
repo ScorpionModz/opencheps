@@ -70,5 +70,8 @@ for f in glob.glob('app/src/main/java/**/*.java', recursive=True):
 # ids used in Java that exist but with wrong type are impossible to detect here; report summary
 print('resources:', {k: len(v) for k, v in sorted(defined.items())})
 if errors:
-    print('\n'.join(sorted(set(errors)))); print(f'{len(set(errors))} PROBLEM(S)'); sys.exit(1)
+    print('\n'.join(sorted(set(errors)))); print(f'{len(set(errors))} PROBLEM(S)')
+    print('Hint: a file you do not recognise in this list may be LEFT OVER from an older version '
+          '(copying a new zip over a repo does not delete files the new version removed). See CHANGES.md, "Stale files".')
+    sys.exit(1)
 print('ALL OK')

@@ -52,4 +52,10 @@
     <!-- Floating panel -->
     <color name="panel_surface">#F2161514</color>
     <color name="panel_stroke">#55C9A96A</color>
+
+    <!-- Retired in 0.10.0 (the old white/black pills). Kept ONLY so that leftover pill_white.xml /
+         pill_black.xml files from an older version, if you copied the new files over your repo
+         without deleting the old ones, still build. Safe to delete together with those two files. -->
+    <color name="pill_white_bg">#FFEFEBE3</color>
+    <color name="pill_black_bg">#FF121110</color>
 </resources>
