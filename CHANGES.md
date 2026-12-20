@@ -1,3 +1,38 @@
+# 0.11.0 - works in the middle of a game: no more "recalibrate" failures; Carballo keeps thinking
+
+Reported: while playing it sometimes fails to recalibrate / shows errors, and the user then loses the game.
+
+## Why it failed (found in the code)
+1. **Recalibrate (and changing colour) wiped everything the app had learned about the pieces** and then demanded the *starting position* - impossible in the middle of a game, so it errored every time.
+2. **Nothing was remembered between sessions**: if Android closed the service, the next start needed the starting position again.
+3. **One strict re-sync**: any misread square or a popup over the board made it give up with "Position unclear (recalibrate?)", which sent you straight back to (1).
+4. Only ONE misread piece type was tolerated while following a move.
+
+## Fixes
+* **The app remembers how your board looks** (saved after the first calibration and when it learns more; refused if the board theme differs, a different app, or the file is damaged). After that it can **start in the middle of a game** and join it where it stands.
+* **Recalibrate is soft**: it re-reads the board and re-synchronises without forgetting anything. Only a second press within 20 s while that is not working escalates to a full recalibration. Changing the colour does the same.
+* **The classifier is complete from the first move**: kings and queens only appear on one square colour in the starting position, so they were misread the first time they stepped onto the other (this was the main reason mid-game reads failed: 13/34 exact). Missing templates are now synthesised by moving the piece onto the other background -> 31/31 exact, 0 wrong. The re-read also uses "each side has exactly one king".
+* **Self-healing tracking**: follows a move even with 2 misread piece types; a screen that differs from the tracked position only by types is ignored as noise (a move always empties a square); ambiguous explanations are refused instead of guessed; a re-sync uses the known position to repair misreads; **a popup that covers pieces is waited out** instead of being adopted (needs 2+ missing pieces to trigger); an upside-down board (wrong colour chosen) is recognised in early/middle game.
+* **Types the app only READ from the screen are correctable** (after a re-sync, a promotion), by 2 identical frames - or 4 for a type that was already corrected once; types verified by following moves are never overwritten by the screen. These squares are re-read every frame (the classifier's cache used to hand a wrong adopted type back as "confirmed", so it could never be corrected).
+* **Calm messages**: transient trouble is amber "Re-reading the board..." (no more "recalibrate?"); only after 7 s does it say "Can't read the board - is something covering it?". Static-screen retries use the idle tick.
+* Carballo / Stockfish name no move in a dead-drawn position (K v K): the app now names a legal move instead of "No legal move".
+
+## Engine: "Keep thinking while I decide" (both engines, on by default, switch on the main screen)
+After the first arrow the engine goes on analysing the same position for 4x the think time (2.5-9 s, aborted the moment the board changes) and the arrow changes only if a deeper search finds something else: never gives up a forced mate, never accepts a longer mate, changes the arrow at most twice per position. The evaluation refreshes without redrawing the arrow.
+Not measured: Elo gain. Not done (candidates): opening book, pondering on the opponent's time, bigger hash.
+
+## Tests (all pass; the full suite takes ~6 min)
+* `ResyncCheck` (pure, ~1,200 positions from real games): prior repairs 1-4 type misreads; real moves never look like noise; resume without a prior; no wrong "upside-down" calls; popup-hidden pieces refused; 2 misreads on top of a move followed to the TRUE position; TypeTrust bookkeeping.
+* `ResumeCheck` (real theme, pixel level): saved calibration + brand-new classifier at ~130 mid-game positions: 124-127 exact, 0-1 wrong; garbage / truncated / corrupted saves refused; another theme rejected (distance 0.26 vs 0.00).
+* `MidGameCheck` (real theme, pixel level): plain play, misreads that persist, a popup over 6 squares, Recalibrate pressed mid-game, and all mixed: 100 % of plies right.
+* `DeepenCheck`: policy table, 2,000 random results never change the arrow more than twice, abort mid-deepening.
+* Measured while tuning, for the record: the first "upside-down" rule (4 pawns, score < -12) made 27 wrong calls in 7,897 boards; the shipped rule (8 pawns, 20 pieces, score < -20) made 0 in 4,721.
+
+## Not verified here
+No device. The service changes (resume, soft recalibrate, noise / correction, deepening) are type-checked and their logic is tested through the pure classes and a mirror of the flow, but the Android loop itself was never run. Real Stockfish was not run. Synthetic and real-theme renderings are my own (from your screenshot), not other apps' themes.
+
+---
+
 # 0.10.2 - CI failed on "pill_black_bg / pill_white_bg does not exist"
 
 Cause: 0.10.0 deleted `pill_white.xml` and `pill_black.xml` and the colours they used. Copying a new zip over an existing repo does NOT delete files the new version removed, so the two old drawables stayed and pointed at colours that no longer exist (the resource check in CI caught it; a real build would have failed too).

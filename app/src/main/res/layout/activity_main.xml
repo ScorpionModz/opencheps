@@ -192,6 +192,19 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"/>
 
+                <CheckBox
+                    android:id="@+id/deepenCheck"
+                    android:text="@string/deepen_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:buttonTint="@color/accent"
+                    android:paddingStart="8dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"/>
+
+                <TextView android:text="@string/deepen_hint" style="@style/Hint"/>
+
                 <TextView
                     android:id="@+id/thinkLabel"
                     android:textColor="@color/text_primary"

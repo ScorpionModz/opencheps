@@ -5,18 +5,18 @@ import com.opencheps.vision.ChessRules;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Carballo (pure Java) always on board, Stockfish (native) optional:
+/*
+ *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
  *
- *  - Stockfish mode:  1. QUICK - Carballo answers in ~150 ms so an arrow appears at once;
- *                     2. FINAL - Stockfish thinks for the full time and its answer replaces it;
- *                     3. SAFETY NET - if Stockfish errors, dies, or names a move that is not legal
- *                        in the tracked position, Carballo's move is used (always a sound move).
- *  - Carballo mode:   the same quick/final flow with Carballo as both (quick short search, then
- *                     the full-length one); no Stockfish needed.
+ *       ╱|、
+ *      (˚ˎ 。7
+ *       |、˜〵
+ *       じしˍ,)ノ
  *
- * The engines are NOT averaged or voted: the primary is stronger, a vote would only weaken it.
- * There is no third engine: the old built-in Java engine was removed in favour of Carballo.
+ *  Crafted, not copied.
+ *  Precision is the standard.
+ *
+ *  © SCORPION MODZ
  */
 public final class HybridEngine implements Engine {
 
@@ -62,6 +62,26 @@ public final class HybridEngine implements Engine {
 
     public List<Pv> topMoves(String baseFen, List<String> moves, int ms, int multiPv,
                              QuickListener quickListener) throws Exception {
+        List<Pv> r = search(baseFen, moves, ms, multiPv, quickListener);
+        if (r.isEmpty() && !aborted) {
+            // Carballo (like most engines) names no move in a position that is already drawn by rule
+            // (king v king, ...) even though legal moves exist. Do not claim "no legal move" then.
+            ChessRules.State st = replay(baseFen, moves);
+            if (st != null) {
+                List<ChessRules.Move> legal = ChessRules.legalMoves(st);
+                if (!legal.isEmpty()) {
+                    lastSource = "Carballo (drawn position)";
+                    List<Pv> fb = new ArrayList<>();
+                    fb.add(new Pv(ChessRules.uci(legal.get(0)), 0, false));
+                    return fb;
+                }
+            }
+        }
+        return r;
+    }
+
+    private List<Pv> search(String baseFen, List<String> moves, int ms, int multiPv,
+                            QuickListener quickListener) throws Exception {
         aborted = false;
         stockfishError = null;
         stockfishFailed = false;
@@ -98,6 +118,25 @@ public final class HybridEngine implements Engine {
         }
         lastSource = main.name();
         return fin;
+    }
+
+    /**
+     * Go on thinking about the SAME position with the main engine for longer (no quick phase, no fallback):
+     * the search starts with everything the first search left in the hash table. Returns empty when aborted,
+     * when the engine fails or when it names a move that is not legal here.
+     */
+    public List<Pv> deepen(String baseFen, List<String> moves, int ms) {
+        if (aborted) return new ArrayList<>();
+        Engine main = stockfish != null ? stockfish : carballo;
+        try {
+            List<Pv> r = main.topMoves(baseFen, moves, ms, 1);
+            if (aborted || r == null || r.isEmpty()) return new ArrayList<>();
+            ChessRules.State st = replay(baseFen, moves);
+            if (st == null || ChessRules.parseUci(st, r.get(0).uci) == null) return new ArrayList<>();
+            return r;
+        } catch (Exception e) {
+            return new ArrayList<>();                 // the first answer is already on screen: nothing to fall back to
+        }
     }
 
     private static ChessRules.State replay(String baseFen, List<String> moves) {

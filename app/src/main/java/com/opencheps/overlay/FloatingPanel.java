@@ -345,11 +345,13 @@ public class FloatingPanel {
         if (s == null) return IDLE;
         String t = s.toLowerCase();
         if (t.contains("error") || t.contains("lost") || t.contains("illegal") || t.contains("invalid")
-                || t.contains("unclear") || t.contains("no legal") || t.contains("flip board")) return BAD;
+                || t.contains("unclear") || t.contains("no legal") || t.contains("flip board")
+                || t.contains("can't read")) return BAD;
         if (t.startsWith("calibrate") || t.contains("show the starting") || t.contains("looking")
                 || t.contains("waiting") || t.contains("saw change") || t.contains("unclear change")
                 || t.contains("analyzing") || t.contains("checking") || t.contains("starting")
                 || t.contains("recalibrating") || t.contains("paused") || t.contains("opponent")
+                || t.contains("re-reading") || t.contains("not visible") || t.contains("full recalibration")
                 || t.contains("turn —")) return WARN;
         if (t.contains("your turn") || t.contains("calibrated") || t.contains("ready") || t.contains("re-synced")
                 || t.contains("resumed") || t.contains("restarted")) return OK;

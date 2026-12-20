@@ -1,3 +1,16 @@
+/*
+ *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
+ *
+ *       ╱|、
+ *      (˚ˎ 。7
+ *       |、˜〵
+ *       じしˍ,)ノ
+ *
+ *  Crafted, not copied.
+ *  Precision is the standard.
+ *
+ *  © SCORPION MODZ
+ */
 package com.opencheps.capture;
 
 import android.app.Notification;
@@ -30,6 +43,7 @@ import androidx.core.app.NotificationCompat;
 
 import com.opencheps.R;
 import com.opencheps.engine.CarballoEngine;
+import com.opencheps.engine.DeepenPolicy;
 import com.opencheps.engine.Engine;
 import com.opencheps.engine.HybridEngine;
 import com.opencheps.engine.Pv;
@@ -44,6 +58,9 @@ import com.opencheps.vision.BoardDetector;
 import com.opencheps.vision.FenBuilder;
 import com.opencheps.vision.ChessRules;
 import com.opencheps.vision.PieceClassifier;
+import com.opencheps.vision.Resync;
+import com.opencheps.vision.TypeTrust;
+import com.opencheps.vision.FenBuilder;
 import com.opencheps.vision.SquareSampler;
 
 import java.nio.ByteBuffer;
@@ -74,6 +91,14 @@ public class ScreenCaptureService extends Service {
     private static final int     RESYNC_AFTER = 3;
     /** Longest run of moves we try to explain between two confirmed frames (you + bot + you...). */
     private static final int     MAX_EXPLAIN_PLIES = 3;
+    /** A move may be followed even if up to this many piece TYPES are misread on top of it. */
+    private static final int     MAX_SOFT_MISREADS = 2;
+    /** A screen that differs from the tracked position only by this many type misreads is noise, not a move. */
+    private static final int     NOISE_MAX = 4;
+    /** Saved calibration is trusted only when the empty squares look like the calibrated board's. */
+    private static final float   THEME_MAX_DIST = 0.08f;
+    /** How long "re-reading the board" may go on before it is called a problem. */
+    private static final long    UNREADABLE_RED_AFTER_MS = 7000;
     /**
      * After a re-sync the board alone may not say whose turn it is (no check, no last-move
      * highlight). If nothing moves for this long we assume the bot is waiting for YOU.
@@ -97,6 +122,24 @@ public class ScreenCaptureService extends Service {
     private String stopReason = "unknown";
     /** The system ended the screen capture: nothing is captured any more, but the panel stays to say so. */
     private volatile boolean captureEnded;
+
+    // ---- remembering how this board's pieces look (so a restart / recalibrate mid-game needs no start position)
+    private byte[] savedCalibration;
+    private long   lastCalSaveMs;
+    private long   resumeBlockedUntil;
+    /** Re-read the board and re-synchronise as soon as a frame is available (Recalibrate, colour change, resume). */
+    private volatile boolean forceResync;
+    private long   forceResyncSince;
+    private long   lastSoftRecalMs;
+    private long   unreadableSinceMs;
+    /** The move shown for the current position and how many times a deeper search changed it. */
+    private Pv     shownPv;
+    private int    arrowChanges;
+    /** Which piece types of `tracked` are verified by the move logic and which were only read from the screen. */
+    private TypeTrust trust;
+
+    /** Squares whose type is only a reading: the classifier must re-read them every frame, not cache them. */
+    private boolean[] trustMask() { return trust == null ? null : trust.screenMask(whiteAtBottom()); }
 
     private void stopWithReason(String why) {
         stopReason = why;
@@ -204,6 +247,8 @@ public class ScreenCaptureService extends Service {
         engineHandler = new Handler(engineThread.getLooper());
 
         classifier = new PieceClassifier();
+        savedCalibration = readCalibrationFile();
+        if (savedCalibration != null) DebugLog.add("saved calibration found (" + savedCalibration.length / 1024 + " KB)");
 
         engineHandler.post(this::startChosenEngine);      // Stockfish takes a while to load: not on the sampling thread
 
@@ -241,10 +286,7 @@ public class ScreenCaptureService extends Service {
                     }
                     @Override public void onStop() { stopWithReason("panel stop button"); }
                     @Override public void onRecalibrate() {
-                        classifier.reset();
-                        resetGameState();
-                        OverlayService.clearAll();
-                        panelStatus("Recalibrating · show starting position");
+                        if (worker != null) worker.post(() -> softRecalibrate());
                     }
                     @Override public void onEngineChange(String engineId) {
                         // Mid-session switch: no need to Stop/Start the whole service
@@ -257,16 +299,21 @@ public class ScreenCaptureService extends Service {
                         userSide = newSide;
                         Prefs.setUserSide(getApplicationContext(),
                                 newSide == Side.BLACK ? "b" : "w");
-                        if (classifier.isTrained() && classifier.bootstrapSide() != newSide) {
-                            classifier.reset();
-                            resetGameState();
-                            OverlayService.clearAll();
-                            panelStatus("Switched to " + newSide + " · recalibrate");
-                        } else {
-                            lastEngineFen = "";
-                            lastDisplayedArrowFen = "";
-                            panelStatus("Now playing " + newSide);
-                        }
+                        if (worker != null) worker.post(() -> {
+                            if (classifier.isTrained()) {
+                                // The pieces look the same whichever colour you play: no need to calibrate
+                                // again - just read the board again with the new orientation.
+                                resetGameState();
+                                forceResync = true; forceResyncSince = SystemClock.uptimeMillis();
+                                OverlayService.clearAll();
+                                DebugLog.add("colour changed to " + newSide + ": re-reading the board");
+                                panelStatus("Now playing " + newSide + " · re-reading the board…");
+                            } else {
+                                lastEngineFen = "";
+                                lastDisplayedArrowFen = "";
+                                panelStatus("Now playing " + newSide);
+                            }
+                        });
                     }
                 });
             }
@@ -280,6 +327,7 @@ public class ScreenCaptureService extends Service {
         lastEngineFen = "";
         lastDisplayedArrowFen = "";
         tracked = null;
+        trust = null;
         turnKnown = false;
         arrowSig = null;
         currentArrows = new ArrayList<>();
@@ -338,12 +386,12 @@ public class ScreenCaptureService extends Service {
     private void idleTick() {
         if (paused || busy) return;
         Bitmap f = lastFrame;
-        if (f == null || f.isRecycled() || !classifier.isTrained() || tracked == null
-                || lastKnownBoard == null) return;
+        if (f == null || f.isRecycled() || !classifier.isTrained() || lastKnownBoard == null) return;
+        if (tracked == null && candidateGrid == null && !forceResync) return;
         busy = true;
         try {
-            if (candidateGrid != null) {
-                // a change is waiting to be confirmed by a second identical frame
+            if (candidateGrid != null || forceResync) {
+                // a change is waiting to be confirmed by a second identical frame (or a forced re-read)
                 frameKept = false;
                 analyseFrame(f);
             } else {
@@ -414,7 +462,7 @@ public class ScreenCaptureService extends Service {
                     if (lostBoardCount == 1) panelStatus("Looking for board…");
                     return;
                 }
-                panelStatus("Board lost (" + lostBoardCount + ")");
+                panelStatus("Board not visible — waiting…");
                 OverlayService.clearAll();
                 return;
             }
@@ -437,6 +485,7 @@ public class ScreenCaptureService extends Service {
             }
 
             if (!classifier.isTrained()) {
+                if (tryResumeFromSaved(bmp, board)) return;
                 // A position typed in on the main screen (mid-game start) is used once; without
                 // one we calibrate from the starting position (or after 1-2 opening moves).
                 ChessRules.State wanted = ChessRules.parseFen(Prefs.startFen(getApplicationContext()));
@@ -464,8 +513,10 @@ public class ScreenCaptureService extends Service {
                 // the calibration position may already contain the opponent's first move
                 confirmedGrid = copyGrid(classifier.bootstrapGrid());
                 tracked = classifier.bootstrapState();
+                trust = TypeTrust.allVerified();              // the starting position (or the typed-in one) is known for certain
                 turnKnown = true;
                 startGameRecord(tracked);
+                saveCalibrationIfNeeded(true);               // remember this board for next time
                 lastEngineFen = "";
                 candidateGrid = null;
                 candidateRepeats = 0;
@@ -480,10 +531,63 @@ public class ScreenCaptureService extends Service {
 
             grid = repairWithMoveLogic(confirmedGrid, grid);
 
+            // Recalibrate / colour change / resume: read the board from scratch and join the game as it stands.
+            if (forceResync) {
+                char[][] fresh = classifier.classifyBoardConstrained(bmp, board);
+                if (fresh != null && resyncFromScreen(fresh, bmp, board)) {
+                    forceResync = false;
+                    unreadableSinceMs = 0;
+                    handleStablePosition(board);
+                } else {
+                    long now = SystemClock.uptimeMillis();
+                    panelStatus(now - forceResyncSince > UNREADABLE_RED_AFTER_MS
+                            ? "Can't read the board — is something covering it?" : "Re-reading the board…");
+                }
+                return;
+            }
+
+            // Only piece TYPES differ from the position we track (no piece appeared or vanished): a move always
+            // empties a square, so this is reading noise (a king read as a knight, ...) - ignored. EXCEPT for types
+            // that were themselves only READ from the screen (after a re-sync, a promotion): those may be corrected,
+            // once enough identical frames agree (more for a type that was already corrected once).
+            if (tracked != null && confirmedGrid != null && !gridsEqual(grid, confirmedGrid)) {
+                char[] wpNow = ChessRules.fromGrid(grid, whiteAtBottom());
+                int soft = ChessRules.softDifferences(tracked.b, wpNow);
+                if (soft > 0 && soft <= NOISE_MAX) {
+                    int[] fix = trust == null ? new int[0] : trust.correctable(tracked.b, wpNow);
+                    if (fix.length == 0) {
+                        grid = copyGrid(confirmedGrid);                          // plain noise
+                    } else {
+                        if (!gridsEqual(grid, candidateGrid)) { candidateGrid = grid; candidateRepeats = 1; return; }
+                        candidateRepeats++;
+                        if (candidateRepeats < trust.framesNeeded(fix)) return;
+                        char[] fixedB = tracked.b.clone();
+                        for (int sq : fix) fixedB[sq] = wpNow[sq];
+                        ChessRules.State ns = new ChessRules.State(fixedB, tracked.whiteToMove, tracked.wK, tracked.wQ,
+                                tracked.bK, tracked.bQ, tracked.ep);
+                        if (!ChessRules.isLegalPosition(ns)) ns = ChessRules.withTurn(ns, !ns.whiteToMove);   // whose turn was a guess
+                        if (FenBuilder.validate(ChessRules.toGrid(fixedB, true)).ok && ChessRules.isLegalPosition(ns)) {
+                            tracked = ns;
+                            trust = trust.adopted(fix);
+                            confirmedGrid = ChessRules.toGrid(fixedB, whiteAtBottom());
+                            candidateGrid = null; candidateRepeats = 0;
+                            lastEngineFen = "";                                  // the position changed: think again
+                            DebugLog.add("piece types corrected from the screen on " + fix.length + " square(s): " + ChessRules.toFen(tracked));
+                            classifier.commitConfirmed(confirmedGrid, bmp, board, trustMask());
+                            handleStablePosition(board);
+                            return;
+                        }
+                        grid = copyGrid(confirmedGrid);                          // not a valid position: it was noise after all
+                    }
+                }
+            }
+
             if (gridsEqual(grid, confirmedGrid)) {
                 candidateGrid = null;
                 candidateRepeats = 0;
-                classifier.commitConfirmed(confirmedGrid, bmp, board);
+                unreadableSinceMs = 0;
+                classifier.commitConfirmed(confirmedGrid, bmp, board, trustMask());
+                saveCalibrationIfNeeded(false);
                 handleStablePosition(board);
                 return;
             }
@@ -512,10 +616,12 @@ public class ScreenCaptureService extends Service {
                     mv.append(ChessRules.san(played.before.get(i), played.moves.get(i))).append(' ');
                 DebugLog.add("followed: " + mv.toString().trim() + " -> " + ChessRules.toFen(next));
                 recordMoves(played);
+                unreadableSinceMs = 0;
+                trust = (trust == null ? TypeTrust.allVerified() : trust).afterMoves(played);
                 tracked = next;
                 turnKnown = true;
                 confirmedGrid = ChessRules.toGrid(next.b, whiteAtBottom());   // true pieces, repairs misreads
-                classifier.commitConfirmed(confirmedGrid, bmp, board);
+                classifier.commitConfirmed(confirmedGrid, bmp, board, trustMask());
                 candidateGrid = null;
                 candidateRepeats = 0;
                 lastEngineFen = "";            // drops any analysis still running for the old position
@@ -527,9 +633,14 @@ public class ScreenCaptureService extends Service {
                 DebugLog.add("UNEXPLAINED change: tracked=" + ChessRules.toFen(tracked)
                         + "  screen=" + new String(ChessRules.fromGrid(grid, whiteAtBottom())));
                 if (resyncFromScreen(grid, bmp, board)) {
+                    unreadableSinceMs = 0;
                     handleStablePosition(board);
                 } else {
-                    panelStatus("Position unclear (recalibrate?)");
+                    long now = SystemClock.uptimeMillis();
+                    if (unreadableSinceMs == 0) unreadableSinceMs = now;
+                    // Transient trouble (a popup, an animation) is not an error: keep trying quietly.
+                    panelStatus(now - unreadableSinceMs > UNREADABLE_RED_AFTER_MS
+                            ? "Can't read the board — is something covering it?" : "Re-reading the board…");
                 }
             } else {
                 panelStatus("Unclear change…");
@@ -703,6 +814,105 @@ public class ScreenCaptureService extends Service {
         if (e != null && engineBusy) { searchAborted = true; e.abortSearch(); }
     }
 
+    // ------------------------------------------------------------------ calibration memory
+
+    private java.io.File calibrationFile() { return new java.io.File(getFilesDir(), "calibration.bin"); }
+
+    private byte[] readCalibrationFile() {
+        try {
+            java.io.File f = calibrationFile();
+            if (!f.exists() || f.length() < 64 || f.length() > 2_000_000) return null;
+            byte[] b = new byte[(int) f.length()];
+            java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f));
+            in.readFully(b); in.close();
+            return b;
+        } catch (Exception e) { DebugLog.add("could not read the saved calibration: " + e); return null; }
+    }
+
+    private void writeCalibrationFile(byte[] b) {
+        try {
+            java.io.FileOutputStream o = new java.io.FileOutputStream(calibrationFile());
+            o.write(b); o.close();
+        } catch (Exception e) { DebugLog.add("could not save the calibration: " + e); }
+    }
+
+    private void deleteCalibrationFile() { try { calibrationFile().delete(); } catch (Exception ignored) {} }
+
+    /** Save what the classifier knows about this board (after calibrating, and again when it learned more). */
+    private void saveCalibrationIfNeeded(boolean force) {
+        long now = SystemClock.uptimeMillis();
+        if (!force && (!classifier.isDirty() || now - lastCalSaveMs < 10_000)) return;
+        byte[] b = classifier.exportCalibration();
+        if (b == null) return;
+        savedCalibration = b;
+        writeCalibrationFile(b);
+        classifier.markClean();
+        lastCalSaveMs = now;
+        DebugLog.add("calibration saved (" + b.length / 1024 + " KB)");
+    }
+
+    /**
+     * The Recalibrate button. Nothing that was learned about the pieces is thrown away: the board is just read
+     * again and the position re-synchronised, which works in the middle of a game. Only a second press while
+     * that is not working escalates to forgetting everything (then the starting position is needed again).
+     */
+    private void softRecalibrate() {
+        long now = SystemClock.uptimeMillis();
+        if (classifier.isTrained() && tracked == null && now - lastSoftRecalMs < 20_000) { fullRecalibrate(); return; }
+        lastSoftRecalMs = now;
+        if (!classifier.isTrained()) { fullRecalibrate(); return; }
+        resetGameState();
+        forceResync = true; forceResyncSince = now;
+        OverlayService.clearAll();
+        DebugLog.add("soft recalibrate: re-reading the board");
+        panelStatus("Re-reading the board…");
+    }
+
+    private void fullRecalibrate() {
+        classifier.reset();
+        savedCalibration = null;
+        deleteCalibrationFile();
+        resetGameState();
+        forceResync = false;
+        OverlayService.clearAll();
+        DebugLog.add("FULL recalibration requested");
+        panelStatus("Full recalibration · show the starting position");
+    }
+
+    /**
+     * Not calibrated yet in this session, but this board's look was saved before: use it and join the game
+     * wherever it stands. Returns true when it took over this frame.
+     */
+    private boolean tryResumeFromSaved(Bitmap bmp, BoardDetector.Board board) {
+        if (savedCalibration == null) return false;
+        long now = SystemClock.uptimeMillis();
+        if (now < resumeBlockedUntil) return false;
+        if (!classifier.importCalibration(savedCalibration)) {
+            DebugLog.add("saved calibration unusable: deleted");
+            savedCalibration = null; deleteCalibrationFile();
+            return false;
+        }
+        float d = classifier.themeDistance(bmp, board);
+        if (d > THEME_MAX_DIST) {
+            DebugLog.add(String.format(java.util.Locale.US, "saved calibration is for a different board (distance %.3f): calibrating normally", d));
+            classifier.reset();
+            resumeBlockedUntil = now + 5000;
+            return false;
+        }
+        DebugLog.add(String.format(java.util.Locale.US, "resuming from the saved calibration (theme distance %.3f)", d));
+        Prefs.setStartFen(getApplicationContext(), "");          // a typed-in position is not needed now
+        OverlayService.setBoardFrameColor(0x66C9A96A);
+        frameKept = true;
+        char[][] fresh = classifier.classifyBoardConstrained(bmp, board);
+        if (fresh != null && resyncFromScreen(fresh, bmp, board)) {
+            handleStablePosition(board);
+        } else {
+            forceResync = true; forceResyncSince = now;          // keep trying with every frame; never give up
+            panelStatus("Re-reading the board…");
+        }
+        return true;
+    }
+
     private void startGameRecord(ChessRules.State from) {
         gameBaseFen = from == null ? null : ChessRules.toFen(from);
         gameMoves.clear();
@@ -777,7 +987,7 @@ public class ScreenCaptureService extends Service {
     private ChessRules.Explained explainChange(char[][] grid) {
         if (tracked == null) return null;
         char[] target = ChessRules.fromGrid(grid, whiteAtBottom());
-        return ChessRules.explainEither(tracked, target, MAX_EXPLAIN_PLIES);
+        return ChessRules.explainEither(tracked, target, MAX_EXPLAIN_PLIES, MAX_SOFT_MISREADS);
     }
 
     /**
@@ -812,43 +1022,61 @@ public class ScreenCaptureService extends Service {
      *     nothing has moved for TURN_GUESS_AFTER_MS.
      */
     private boolean resyncFromScreen(char[][] grid, Bitmap bmp, BoardDetector.Board board) {
-        if (!FenBuilder.validate(whitePovGrid(grid)).ok) return false;
-        char[] wp = ChessRules.fromGrid(grid, whiteAtBottom());
-        boolean[] cr = ChessRules.guessCastling(wp);
-        ChessRules.State asWhite = new ChessRules.State(wp, true,  cr[0], cr[1], cr[2], cr[3], -1);
-        ChessRules.State asBlack = new ChessRules.State(wp, false, cr[0], cr[1], cr[2], cr[3], -1);
-        boolean whiteOk = ChessRules.isLegalPosition(asWhite);
-        boolean blackOk = ChessRules.isLegalPosition(asBlack);
-        if (!whiteOk && !blackOk) return false;            // both kings attacked / bad read
-
-        Boolean whiteMoves = null;
-        if (whiteOk != blackOk) {
-            whiteMoves = whiteOk;
-        } else {
-            Side mover = classifier.lastMoveMover(bmp, board, grid);
-            if (mover != null) whiteMoves = (mover == Side.BLACK);
+        // Read it from scratch with the one-king rule first (the cached read can carry an old misread along),
+        // the cached read is the fallback.
+        Resync.Result r = null;
+        char[][] fresh = classifier.classifyBoardConstrained(bmp, board);
+        if (fresh != null) {
+            r = resolveFromGrid(fresh, bmp, board);
+            if (r != null) grid = fresh;
         }
+        if (r == null) r = resolveFromGrid(grid, bmp, board);
+        if (r == null) return false;                         // a real misread: wait for a better frame
 
-        confirmedGrid = copyGrid(grid);
-        classifier.commitConfirmed(confirmedGrid, bmp, board);
+        if (r.flipped) {
+            // The board is shown the other way up than the colour chosen: follow the board.
+            Side now = userSide == Side.WHITE ? Side.BLACK : Side.WHITE;
+            userSide = now;
+            Prefs.setUserSide(getApplicationContext(), now == Side.BLACK ? "b" : "w");
+            FloatingPanel p = OverlayService.panel();
+            if (p != null) p.setUserSide(now);
+            DebugLog.add("board is upside-down relative to the chosen colour: now playing " + now);
+        }
+        ChessRules.State st = r.state;
+        Boolean whiteMoves = r.whiteToMove;
+        if (r.repairedSquares > 0) DebugLog.add("resync: " + r.repairedSquares + " piece type(s) taken from the known position");
+
+        trust = TypeTrust.afterResync(tracked, trust, st);               // what the screen had to supply is only READ
+        confirmedGrid = ChessRules.toGrid(st.b, whiteAtBottom());       // the true pieces, misreads repaired
+        classifier.commitConfirmed(confirmedGrid, bmp, board, trustMask());
         candidateGrid = null;
         candidateRepeats = 0;
         lastEngineFen = "";
         dropArrows();
         abortEngine();
         if (whiteMoves != null) {
-            tracked = whiteMoves ? asWhite : asBlack;
+            tracked = st;
             startGameRecord(tracked);
             turnKnown = true;
-            panelStatus("Re-synced · " + (whiteMoves ? "White" : "Black") + " to move");
+            DebugLog.add("resync: " + ChessRules.toFen(tracked));
+            panelStatus((r.flipped ? "Colour switched to " + userSide + " · " : "Re-synced · ")
+                    + (whiteMoves ? "White" : "Black") + " to move");
         } else {
-            tracked = userSide == Side.WHITE ? asWhite : asBlack;
+            tracked = userSide == Side.WHITE ? new ChessRules.State(st.b, true, st.wK, st.wQ, st.bK, st.bQ, -1)
+                                             : new ChessRules.State(st.b, false, st.wK, st.wQ, st.bK, st.bQ, -1);
             startGameRecord(null);
             turnKnown = false;
             turnGuessAtMs = SystemClock.uptimeMillis() + TURN_GUESS_AFTER_MS;
+            DebugLog.add("resync (turn unknown): " + ChessRules.toFen(tracked));
             panelStatus("Re-synced · checking whose turn…");
         }
         return true;
+    }
+
+    private Resync.Result resolveFromGrid(char[][] grid, Bitmap bmp, BoardDetector.Board board) {
+        Side mover = classifier.lastMoveMover(bmp, board, grid);
+        Boolean moverHint = mover == null ? null : (mover == Side.WHITE);
+        return Resync.resolve(ChessRules.fromGrid(grid, whiteAtBottom()), tracked, moverHint);
     }
 
     private void queryEngineAndRender(BoardDetector.Board board) {
@@ -918,8 +1146,25 @@ public class ScreenCaptureService extends Service {
                     return;
                 }
                 final List<Pv> fin = pvs;
+                final boolean deepen = Prefs.deepen(getApplicationContext()) && engSnap instanceof HybridEngine
+                        && !searchAborted && !destroyed;
+                final String firstLabel = engSnap.name() + " " + dt + " ms" + (deepen ? " · thinking deeper…" : "");
                 if (worker != null) worker.post(() -> showEngineResult(fin, fenSnap, boardSnap,
-                        stateSnap, oppSnap, engSnap.name() + " " + dt + " ms", true));
+                        stateSnap, oppSnap, firstLabel, true));
+
+                // Keep thinking about the SAME position while you decide: the arrow is already up, and it is
+                // replaced only if the longer search finds something better (see DeepenPolicy). Aborted at once
+                // when the board changes, like any other search.
+                if (deepen) {
+                    final int deepMs = DeepenPolicy.deepMillis(think);
+                    final long d0 = System.currentTimeMillis();
+                    List<Pv> deeper = ((HybridEngine) engSnap).deepen(baseSnap, movesSnap, deepMs);
+                    if (!searchAborted && !destroyed && !deeper.isEmpty() && worker != null) {
+                        final List<Pv> dp = deeper;
+                        final long secs = (System.currentTimeMillis() - d0) / 100;
+                        worker.post(() -> showDeeperResult(dp, fenSnap, boardSnap, stateSnap, oppSnap, secs / 10.0));
+                    }
+                }
             } catch (Exception e) {
                 Log.w(TAG, "engine query failed", e);
                 DebugLog.add("engine error: " + e);
@@ -949,16 +1194,56 @@ public class ScreenCaptureService extends Service {
                 lastKnownBoard != null ? lastKnownBoard : boardSnap));
         Pv best = pvs.get(0);
         DebugLog.add("engine " + label + ": " + best.uci + " " + (best.mate ? "mate" : "cp") + " " + best.cp);
+        shownPv = best;
+        if (isFinal) arrowChanges = 0;
+        showResultOnPanel(best, stateSnap, oppSnap);
+        panelStatus("Your turn · " + label);
+    }
+
+    /** The move (SAN + squares) and the evaluation on the panel. */
+    private void showResultOnPanel(Pv best, ChessRules.State stateSnap, String oppSnap) {
         String evalStr = best.mate
                 ? (best.cp > 0 ? "mate in " : "mated in ") + Math.abs(plyToMate(best.cp))
                 : String.format("%+.2f", best.cp / 100.0);
         String san = "";
         ChessRules.Move bm = ChessRules.parseUci(stateSnap, best.uci);
-        if (bm != null) san = ChessRules.san(stateSnap, bm) + "  ";
+        if (bm != null) san = ChessRules.san(stateSnap, bm);
         int sign = best.mate ? (best.cp > 0 ? 1 : -1) : (best.cp > 30 ? 1 : (best.cp < -30 ? -1 : 0));
         FloatingPanel fp = OverlayService.panel();
-        if (fp != null) fp.setResult(oppSnap, san.trim(), formatUci(best.uci), evalStr, sign);
-        panelStatus((isFinal ? "Your turn · " : "Your turn · ") + label);
+        if (fp != null) fp.setResult(oppSnap, san, formatUci(best.uci), evalStr, sign);
+    }
+
+    /** Worker thread: what the longer search found about the position that is still on the board. */
+    private void showDeeperResult(List<Pv> pvs, String fenSnap, BoardDetector.Board boardSnap,
+                                  ChessRules.State stateSnap, String oppSnap, double secs) {
+        if (shownPv == null || !fenSnap.equals(lastEngineFen)) return;            // another position now
+        if (!userToMove() || tracked == null || !fenSnap.equals(ChessRules.toFen(tracked))) return;
+        if (candidateGrid != null) return;                                         // the screen is changing
+        Pv deeper = pvs.get(0);
+        DeepenPolicy.Action act = DeepenPolicy.decide(shownPv, deeper, arrowChanges);
+        String secText = String.format(java.util.Locale.US, "%.1f s", secs);
+        switch (act) {
+            case IGNORE:
+                panelStatus("Your turn · " + engineLabel() + " · confirmed after " + secText);
+                break;
+            case UPDATE_EVAL:
+                shownPv = deeper;
+                showResultOnPanel(deeper, stateSnap, oppSnap);                     // same move: no arrow redraw, no flicker
+                panelStatus("Your turn · " + engineLabel() + " · confirmed after " + secText);
+                break;
+            case REPLACE_MOVE:
+                arrowChanges++;
+                DebugLog.add("deeper search changed the move: " + shownPv.uci + " -> " + deeper.uci);
+                shownPv = deeper;
+                currentArrows = buildArrows(pvs, boardSnap);
+                lastDisplayedArrowFen = fenSnap;
+                arrowSig = null;
+                OverlayService.pushArrows(currentArrows, boardBoundsOnScreen(
+                        lastKnownBoard != null ? lastKnownBoard : boardSnap));
+                showResultOnPanel(deeper, stateSnap, oppSnap);
+                panelStatus("Your turn · deeper analysis (" + secText + ") changed the move");
+                break;
+        }
     }
 
     private void repushCurrentArrows(BoardDetector.Board board) {

@@ -39,6 +39,7 @@ public class MainActivity extends AppCompatActivity {
     private RadioButton engineStockfish, engineCarballo;
     private TextView engineNote, lastExitNote, batteryNote;
     private Button btnBattery;
+    private android.widget.CheckBox deepenCheck;
     private MediaProjectionManager mpm;
 
     private final ActivityResultLauncher<Intent> projectionLauncher =
@@ -85,6 +86,9 @@ public class MainActivity extends AppCompatActivity {
         lastExitNote    = findViewById(R.id.lastExitNote);
         batteryNote     = findViewById(R.id.batteryNote);
         btnBattery      = findViewById(R.id.btnBattery);
+        deepenCheck     = findViewById(R.id.deepenCheck);
+        deepenCheck.setChecked(Prefs.deepen(this));
+        deepenCheck.setOnCheckedChangeListener((b, on) -> Prefs.setDeepen(this, on));
         btnBattery.setOnClickListener(v -> openBatterySettings());
 
         SharedPreferences sp = Prefs.get(this);

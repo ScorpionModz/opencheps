@@ -12,6 +12,8 @@ public class Prefs {
     public  static final String KEY_START_FEN = "start_fen";
     /** "stockfish" (default) | "carballo" */
     public  static final String KEY_ENGINE    = "engine";
+    /** keep analysing after the first arrow and update it when something better is found */
+    public  static final String KEY_DEEPEN    = "deepen";
 
     public static final String ENGINE_STOCKFISH = "stockfish";
     public static final String ENGINE_CARBALLO  = "carballo";
@@ -48,4 +50,7 @@ public class Prefs {
     public static void setEngine(Context c, String engine) {
         get(c).edit().putString(KEY_ENGINE, ENGINE_CARBALLO.equals(engine) ? ENGINE_CARBALLO : ENGINE_STOCKFISH).apply();
     }
+
+    public static boolean deepen(Context c) { return get(c).getBoolean(KEY_DEEPEN, true); }
+    public static void setDeepen(Context c, boolean on) { get(c).edit().putBoolean(KEY_DEEPEN, on).apply(); }
 }

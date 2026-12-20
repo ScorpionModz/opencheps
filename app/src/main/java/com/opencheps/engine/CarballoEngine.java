@@ -1,5 +1,18 @@
 package com.opencheps.engine;
 
+/*
+ *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
+ *
+ *       ╱|、
+ *      (˚ˎ 。7
+ *       |、˜〵
+ *       じしˍ,)ノ
+ *
+ *  Crafted, not copied.
+ *  Precision is the standard.
+ *
+ *  © SCORPION MODZ
+ */
 import com.alonsoruibal.chess.Board;
 import com.alonsoruibal.chess.Config;
 import com.alonsoruibal.chess.Move;
@@ -10,19 +23,7 @@ import com.alonsoruibal.chess.search.SearchParameters;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Carballo pure-Java chess engine (~2400 Elo) for OpenCheps. Used both as a user-selectable
- * engine and as the helper inside {@link HybridEngine} (instant first arrow + legal-move
- * safety net when Stockfish is missing, crashes or names a bad move).
- *
- * Implements the same contract as {@link StockfishEngine}:
- *   - Input:  base FEN + optional UCI move list (repetitions / 50-move) + think time
- *   - Output: list of {@link Pv} with UCI move + centipawn/mate score
- *   - abortSearch() stops the current think as soon as possible
- *
- * No native library. Search runs on the caller thread (OpenCheps already uses
- * a dedicated engine HandlerThread).
- */
+
 public final class CarballoEngine implements Engine {
 
     private final Object lock = new Object();

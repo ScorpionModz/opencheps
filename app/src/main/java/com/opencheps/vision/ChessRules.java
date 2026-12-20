@@ -335,12 +335,12 @@ public final class ChessRules {
      */
     public static Explained explainMoves(State from, char[] target, int maxPlies, boolean tolerant) {
         for (int plies = 1; plies <= maxPlies; plies++) {
-            Explained hit = search(from, target, plies, false, new ArrayList<State>(), new ArrayList<Move>());
+            Explained hit = search(from, target, plies, 0, new ArrayList<State>(), new ArrayList<Move>());
             if (hit != null) return hit;
         }
         if (!tolerant) return null;
         for (int plies = 1; plies <= maxPlies; plies++) {
-            Explained hit = search(from, target, plies, true, new ArrayList<State>(), new ArrayList<Move>());
+            Explained hit = search(from, target, plies, 1, new ArrayList<State>(), new ArrayList<Move>());
             if (hit != null) return hit;
         }
         return null;
@@ -355,33 +355,88 @@ public final class ChessRules {
      * exact placement beats one that needs a one-square piece-type repair.
      */
     public static Explained explainEither(State tracked, char[] target, int maxPlies) {
+        return explainEither(tracked, target, maxPlies, 1);
+    }
+
+    /**
+     * Same, tolerating up to maxSoft misread piece TYPES (same colour) on top of the moves. Fewer moves
+     * come first, then fewer misreads, so a clean explanation always beats a noisy one.
+     */
+    public static Explained explainEither(State tracked, char[] target, int maxPlies, int maxSoft) {
+        return explainEitherRaw(tracked, target, maxPlies, maxSoft);
+    }
+
+    private static Explained explainEitherRaw(State tracked, char[] target, int maxPlies, int maxSoft) {
         State flipped = withTurn(tracked, !tracked.whiteToMove);
         for (int plies = 1; plies <= maxPlies; plies++) {
-            for (int t = 0; t < 2; t++) {
-                boolean tolerant = t == 1;
-                Explained hit = search(tracked, target, plies, tolerant, new ArrayList<State>(), new ArrayList<Move>());
-                if (hit != null) return hit;
-                hit = search(flipped, target, plies, tolerant, new ArrayList<State>(), new ArrayList<Move>());
-                if (hit != null) return hit;
+            for (int soft = 0; soft <= maxSoft; soft++) {
+                if (soft == 0) {                                   // exact placement: any hit is THE answer
+                    Explained hit = search(tracked, target, plies, 0, new ArrayList<State>(), new ArrayList<Move>());
+                    if (hit != null) return hit;
+                    hit = search(flipped, target, plies, 0, new ArrayList<State>(), new ArrayList<Move>());
+                    if (hit != null) return hit;
+                    continue;
+                }
+                // With misreads allowed two different positions can fit the screen equally well. Guessing
+                // would silently follow the wrong game; refuse instead (the caller re-syncs a moment later).
+                List<Explained> found = new ArrayList<>();
+                collect(tracked, target, plies, soft, new ArrayList<State>(), new ArrayList<Move>(), found);
+                collect(flipped, target, plies, soft, new ArrayList<State>(), new ArrayList<Move>(), found);
+                if (found.isEmpty()) continue;
+                Explained first = found.get(0);
+                for (Explained other : found) if (!samePlacement(other.end.b, first.end.b)) return null;
+                return first;
             }
         }
         return null;
     }
 
-    private static Explained search(State s, char[] target, int depth, boolean tolerant,
+    /** Like search() but gathers matches, stopping as soon as two DIFFERENT end positions have been seen. */
+    private static void collect(State s, char[] target, int depth, int maxSoft,
+                                List<State> beforePath, List<Move> path, List<Explained> out) {
+        for (Move m : legalMoves(s)) {
+            if (distinct(out) >= 2) return;
+            State n = apply(s, m);
+            beforePath.add(s); path.add(m);
+            if (depth == 1) {
+                if (softMatch(n.b, target, maxSoft)) {
+                    Explained e = new Explained(n);
+                    e.before.addAll(beforePath);
+                    e.moves.addAll(path);
+                    out.add(e);
+                }
+            } else {
+                collect(n, target, depth - 1, maxSoft, beforePath, path, out);
+            }
+            beforePath.remove(beforePath.size() - 1);
+            path.remove(path.size() - 1);
+        }
+    }
+
+    private static int distinct(List<Explained> l) {
+        int d = 0;
+        for (int i = 0; i < l.size(); i++) {
+            boolean seen = false;
+            for (int j = 0; j < i; j++) if (samePlacement(l.get(i).end.b, l.get(j).end.b)) { seen = true; break; }
+            if (!seen) d++;
+        }
+        return d;
+    }
+
+    private static Explained search(State s, char[] target, int depth, int maxSoft,
                                     List<State> beforePath, List<Move> path) {
         for (Move m : legalMoves(s)) {
             State n = apply(s, m);
             beforePath.add(s); path.add(m);
             if (depth == 1) {
-                if (tolerant ? softMatch(n.b, target) : samePlacement(n.b, target)) {
+                if (maxSoft > 0 ? softMatch(n.b, target, maxSoft) : samePlacement(n.b, target)) {
                     Explained e = new Explained(n);
                     e.before.addAll(beforePath);
                     e.moves.addAll(path);
                     return e;
                 }
             } else {
-                Explained hit = search(n, target, depth - 1, tolerant, beforePath, path);
+                Explained hit = search(n, target, depth - 1, maxSoft, beforePath, path);
                 if (hit != null) return hit;
             }
             beforePath.remove(beforePath.size() - 1);
@@ -391,15 +446,33 @@ public final class ChessRules {
     }
 
     /** At most ONE square differs, and only in piece type (same colour, both occupied). */
-    private static boolean softMatch(char[] a, char[] t) {
+    /** Equal, or different only by "soft" differences: same colour, other piece type, at most maxSoft squares. */
+    private static boolean softMatch(char[] a, char[] t, int maxSoft) {
         int soft = 0;
         for (int i = 0; i < 64; i++) {
             if (a[i] == t[i]) continue;
             if (a[i] == '.' || t[i] == '.') return false;
             if (isWhite(a[i]) != isWhite(t[i])) return false;
-            if (++soft > 1) return false;
+            if (++soft > maxSoft) return false;
         }
         return true;
+    }
+
+    /**
+     * How do two placements differ? -1 when some difference is NOT a piece-type misread (a piece
+     * appeared / vanished / changed colour); otherwise the number of squares whose piece differs only
+     * in type (0 = identical). A position that differs from the tracked one ONLY by type misreads
+     * cannot be a move (a move always empties a square), so it is pure reading noise.
+     */
+    public static int softDifferences(char[] tracked, char[] screen) {
+        int soft = 0;
+        for (int i = 0; i < 64; i++) {
+            if (tracked[i] == screen[i]) continue;
+            if (tracked[i] == '.' || screen[i] == '.') return -1;
+            if (isWhite(tracked[i]) != isWhite(screen[i])) return -1;
+            soft++;
+        }
+        return soft;
     }
 
     // ------------------------------------------------------------- notation

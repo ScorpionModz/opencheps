@@ -25,12 +25,16 @@ javac -d $OUT/place app/src/main/java/com/opencheps/overlay/PanelPlacement.java 
 javac -d $OUT/rules   $V/ChessRules.java tools/ChessRulesCheck.java                                    && run rules      java -cp $OUT/rules ChessRulesCheck
 javac -nowarn -d $OUT/carballo $SP tools/CarballoCheck.java 2>/dev/null                               && run carballo   java -cp $OUT/carballo CarballoCheck
 javac -nowarn -d $OUT/sim      $SP tools/GameSimCheck.java 2>/dev/null                                && run gamesim    java -cp $OUT/sim GameSimCheck 7 12 0.2
+javac -nowarn -d $OUT/resync   $SP tools/ResyncCheck.java 2>/dev/null                                 && run resync     java -cp $OUT/resync ResyncCheck
+javac -nowarn -d $OUT/deepen   $SP tools/DeepenCheck.java 2>/dev/null                                 && run deepen     java -cp $OUT/deepen DeepenCheck
 javac -nowarn -d $OUT/hybrid   $SP tools/HybridCheck.java 2>/dev/null                                 && run hybrid     java -cp $OUT/hybrid HybridCheck
 javac -nowarn -d $OUT/sf       $SP tools/StockfishProtocolCheck.java 2>/dev/null                      && run stockfish-protocol java -cp $OUT/sf StockfishProtocolCheck
-javac -nowarn -d $OUT/vis      $SP tools/VisionCheck.java tools/DetectorCheck.java tools/VisionGameCheck.java tools/RealTheme.java tools/RealThemeCheck.java 2>/dev/null \
+javac -nowarn -d $OUT/vis      $SP tools/VisionCheck.java tools/DetectorCheck.java tools/VisionGameCheck.java tools/RealTheme.java tools/RealThemeCheck.java tools/ResumeCheck.java tools/MidGameCheck.java 2>/dev/null \
   && { run vision     $J -cp $OUT/vis VisionCheck
        run detector   $J -cp $OUT/vis DetectorCheck
-       run real-theme $J -cp $OUT/vis RealThemeCheck tools/sample/checkmate_start.png 4; }
+       run real-theme $J -cp $OUT/vis RealThemeCheck tools/sample/checkmate_start.png 4
+       run resume     $J -cp $OUT/vis ResumeCheck tools/sample/checkmate_start.png
+       run midgame    $J -cp $OUT/vis MidGameCheck tools/sample/checkmate_start.png; }
 echo
 [ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
 exit $fail

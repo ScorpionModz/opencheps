@@ -59,6 +59,10 @@ public class HybridCheck {
         r = h.topMoves("R5k1/5ppp/8/8/8/8/8/4K3 b - - 0 1", null, 300, 1);
         check("mated position -> no move", r.isEmpty(), "");
 
+        h = new HybridEngine(cb, null);
+        r = h.topMoves("8/8/8/7k/5K2/8/8/8 b - - 0 1", null, 200, 1);
+        check("dead-drawn position (K v K) still names a legal move", r.size() == 1 && ChessRules.parseUci(ChessRules.parseFen("8/8/8/7k/5K2/8/8/8 b - - 0 1"), r.get(0).uci) != null, r.isEmpty() ? "empty" : r.get(0).uci);
+
         h = new HybridEngine(cb, new Fake("fine", "g1f3"));
         r = h.topMoves("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", Arrays.asList("e2e4", "e7e5"), 300, 1);
         check("validates against base position + move list", r.get(0).uci.equals("g1f3") && h.name().equals("Stockfish"), h.name());

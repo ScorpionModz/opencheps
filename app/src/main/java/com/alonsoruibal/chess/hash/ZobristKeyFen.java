@@ -1,12 +1,17 @@
 package com.alonsoruibal.chess.hash;
 
-
-/* 
- * Computes the Polyglot key of a FEN String. Adapted from Toga code by Michel Van den Bergh:
- * http://alpha.uhasselt.be/Research/Algebra/Toga/pg_key.c
- * 
- * Not used in the main code, only for testing and array generation
- * 
+/*
+ *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
+ *
+ *       ╱|、
+ *      (˚ˎ 。7
+ *       |、˜〵
+ *       じしˍ,)ノ
+ *
+ *  Crafted, not copied.
+ *  Precision is the standard.
+ *
+ *  © SCORPION MODZ
  */
 public class ZobristKeyFen {
 
