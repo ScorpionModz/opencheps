@@ -17,7 +17,7 @@ public final class DeepenPolicy {
     public enum Action { IGNORE, UPDATE_EVAL, REPLACE_MOVE }
 
     /** At most this many move replacements per position (no flip-flopping). */
-    public static final int MAX_CHANGES = 3;
+    public static final int MAX_CHANGES = 2;
 
     private DeepenPolicy() {}
 
@@ -47,6 +47,6 @@ public final class DeepenPolicy {
      */
     public static int deepMillis(int thinkMs) {
         int ms = Math.max(thinkMs * 4, thinkMs + 2500);
-        return Math.min(45000, ms);
+        return Math.min(9000, ms);
     }
 }
