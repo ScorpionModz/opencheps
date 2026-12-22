@@ -92,11 +92,13 @@ public class MainActivity extends AppCompatActivity {
         btnBattery.setOnClickListener(v -> openBatterySettings());
 
         SharedPreferences sp = Prefs.get(this);
-        int think = sp.getInt(Prefs.KEY_THINK_MS, 1500);
+        int think = sp.getInt(Prefs.KEY_THINK_MS, 3000);
         String side = sp.getString(Prefs.KEY_USER_SIDE, "w");
 
-        thinkBar.setMax(3000);
-        thinkBar.setProgress(think);
+        // Up to 20 s first search; deepen can then go to ~45 s — strong winning
+        // moves arrive well under 1 minute while you still have time to play them.
+        thinkBar.setMax(20000);
+        thinkBar.setProgress(Math.min(think, 20000));
         thinkTv.setText(thinkLabelText(think));
         multiPvTv.setText(R.string.arrows_label_one);
         if ("b".equals(side)) sideBlack.setChecked(true); else sideWhite.setChecked(true);
@@ -207,10 +209,11 @@ public class MainActivity extends AppCompatActivity {
 
     private String thinkLabelText(int ms) {
         String depth;
-        if (ms < 500)       depth = "fast";
-        else if (ms < 1000) depth = "balanced";
-        else if (ms < 2000) depth = "deep";
-        else                depth = "very deep";
+        if (ms < 800)        depth = "fast";
+        else if (ms < 2000)  depth = "balanced";
+        else if (ms < 5000)  depth = "strong (winning moves)";
+        else if (ms < 10000) depth = "very strong";
+        else                 depth = "max strength (under 1 min)";
         return "Think time: " + ms + " ms — " + depth;
     }
 

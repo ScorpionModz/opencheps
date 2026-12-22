@@ -30,7 +30,8 @@ public class Prefs {
         get(c).edit().putString(KEY_USER_SIDE, side).apply();
     }
 
-    public static int thinkMs(Context c) { return get(c).getInt(KEY_THINK_MS, 1500); }
+    /** Default 3000 ms: strong enough for a clear winning move on mobile without long waits. */
+    public static int thinkMs(Context c) { return get(c).getInt(KEY_THINK_MS, 3000); }
     /** Locked: only the single best move is ever shown (the setting was removed from the UI). */
     public static int multiPv(Context c) { return 1; }
 

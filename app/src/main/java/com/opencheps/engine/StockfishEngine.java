@@ -47,9 +47,11 @@ public class StockfishEngine implements Engine {
 
         send("uci");
         waitFor("uciok", 6000);
-        send("setoption name Threads value 2");
-        send("setoption name Hash value 16");   // the NNUE nets already use a lot of RAM; a phone running a chess app has little
-        send("setoption name Move Overhead value 100");
+        // 3 threads + 24 MB hash: stronger winning lines without the old 48 MB OOM risk.
+        // NNUE nets already use a lot of RAM; a phone running a chess app has little spare.
+        send("setoption name Threads value 3");
+        send("setoption name Hash value 24");
+        send("setoption name Move Overhead value 50");
         send("setoption name UCI_LimitStrength value false");
         send("setoption name Ponder value false");
         setMultiPv(1);

@@ -1111,8 +1111,11 @@ public class ScreenCaptureService extends Service {
         final ChessRules.State stateSnap = tracked;
         final Engine engSnap = engine;
         int thinkMs = Prefs.thinkMs(getApplicationContext());
-        // Pure-Java Carballo benefits from a little extra wall time compared with native Stockfish
-        if (Prefs.ENGINE_CARBALLO.equals(Prefs.engine(getApplicationContext()))) thinkMs = Math.min(4500, thinkMs + 350);
+        // Pure-Java Carballo benefits from extra wall time vs native Stockfish.
+        // Cap still keeps the whole cycle (first + deepen) under ~1 minute.
+        if (Prefs.ENGINE_CARBALLO.equals(Prefs.engine(getApplicationContext()))) {
+            thinkMs = Math.min(12000, thinkMs + 500);
+        }
         final int think = thinkMs;
         final int multiPv = 1;                      // locked: single best move
         panelStatus(engineLabel() + " · analyzing… " + think + " ms");

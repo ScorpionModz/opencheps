@@ -44,7 +44,7 @@
     <string name="engine_note_carballo">Carballo only: pure Java, about 2400 Elo, no native file needed.</string>
 
     <string name="deepen_title">Keep thinking while I decide</string>
-    <string name="deepen_hint">After the first move appears the engine goes on analysing the same position for a few seconds and changes the arrow only if it finds something better. Uses a little more battery.</string>
+    <string name="deepen_hint">After the first move appears the engine keeps analysing (up to ~45 s) and updates the arrow when it finds a stronger or winning move. Still finishes well under 1 minute. Uses a little more battery.</string>
 
     <string name="arrows_label_one">Arrows: best move only (locked)</string>
     <string name="arrows_hint_locked">One arrow, shown only on your turn. Nothing is drawn while the opponent is to move.</string>
