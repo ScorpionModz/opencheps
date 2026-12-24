@@ -14,6 +14,8 @@ public class Prefs {
     public  static final String KEY_ENGINE    = "engine";
     /** keep analysing after the first arrow and update it when something better is found */
     public  static final String KEY_DEEPEN    = "deepen";
+    /** game speed profile: "bullet" | "blitz" | "classic" (see Pace) */
+    public  static final String KEY_PACE      = "pace";
 
     public static final String ENGINE_STOCKFISH = "stockfish";
     public static final String ENGINE_CARBALLO  = "carballo";
@@ -30,8 +32,7 @@ public class Prefs {
         get(c).edit().putString(KEY_USER_SIDE, side).apply();
     }
 
-    /** Default 3000 ms: strong enough for a clear winning move on mobile without long waits. */
-    public static int thinkMs(Context c) { return get(c).getInt(KEY_THINK_MS, 3000); }
+    public static int thinkMs(Context c) { return get(c).getInt(KEY_THINK_MS, 1500); }
     /** Locked: only the single best move is ever shown (the setting was removed from the UI). */
     public static int multiPv(Context c) { return 1; }
 
@@ -54,4 +55,7 @@ public class Prefs {
 
     public static boolean deepen(Context c) { return get(c).getBoolean(KEY_DEEPEN, true); }
     public static void setDeepen(Context c, boolean on) { get(c).edit().putBoolean(KEY_DEEPEN, on).apply(); }
+
+    public static String pace(Context c) { return Pace.of(get(c).getString(KEY_PACE, "classic")).id; }
+    public static void setPace(Context c, String id) { get(c).edit().putString(KEY_PACE, Pace.of(id).id).apply(); }
 }

@@ -5,18 +5,18 @@ import com.opencheps.vision.ChessRules;
 import java.util.ArrayList;
 import java.util.List;
 
-/*
- *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
+/**
+ * Carballo (pure Java) always on board, Stockfish (native) optional:
  *
- *       ╱|、
- *      (˚ˎ 。7
- *       |、˜〵
- *       じしˍ,)ノ
+ *  - Stockfish mode:  1. QUICK - Carballo answers in ~150 ms so an arrow appears at once;
+ *                     2. FINAL - Stockfish thinks for the full time and its answer replaces it;
+ *                     3. SAFETY NET - if Stockfish errors, dies, or names a move that is not legal
+ *                        in the tracked position, Carballo's move is used (always a sound move).
+ *  - Carballo mode:   the same quick/final flow with Carballo as both (quick short search, then
+ *                     the full-length one); no Stockfish needed.
  *
- *  Crafted, not copied.
- *  Precision is the standard.
- *
- *  © SCORPION MODZ
+ * The engines are NOT averaged or voted: the primary is stronger, a vote would only weaken it.
+ * There is no third engine: the old built-in Java engine was removed in favour of Carballo.
  */
 public final class HybridEngine implements Engine {
 
@@ -30,6 +30,7 @@ public final class HybridEngine implements Engine {
     private volatile String lastSource = "Carballo";
     private volatile Exception stockfishError;
     private volatile boolean aborted;
+    private volatile boolean quickPhase = true;        // false in bullet / blitz: ONE answer, no quick-then-better
     private volatile boolean stockfishFailed;          // last search had to fall back
 
     public HybridEngine(CarballoEngine carballo, Engine stockfishOrNull) {
@@ -47,6 +48,9 @@ public final class HybridEngine implements Engine {
     }
 
     public boolean hasStockfish() { return stockfish != null; }
+
+    /** Show a quick first answer (short Carballo search) before the main engine's? Off for fast games. */
+    public void setQuickPhase(boolean on) { this.quickPhase = on; }
     public boolean lastSearchFellBack() { return stockfishFailed; }
 
     /** The error that made the last search fall back, once (then cleared); null if none. */
@@ -87,9 +91,12 @@ public final class HybridEngine implements Engine {
         stockfishFailed = false;
         Engine main = stockfish != null ? stockfish : carballo;
 
-        // 1. quick answer (short Carballo search)
-        List<Pv> quick = carballo.topMoves(baseFen, moves, Math.min(QUICK_MS, Math.max(40, ms / 4)), 1);
-        if (quickListener != null && !quick.isEmpty() && !aborted) quickListener.onQuick(quick);
+        // 1. quick answer (short Carballo search) - skipped in fast games: it would only be replaced a moment later
+        List<Pv> quick = new ArrayList<>();
+        if (quickPhase) {
+            quick = carballo.topMoves(baseFen, moves, Math.min(QUICK_MS, Math.max(40, ms / 4)), 1);
+            if (quickListener != null && !quick.isEmpty() && !aborted) quickListener.onQuick(quick);
+        }
         if (aborted) { lastSource = "Carballo"; return quick; }     // position changed: do not think on
 
         // 2. the main answer
@@ -101,12 +108,14 @@ public final class HybridEngine implements Engine {
             stockfishError = e;
             stockfishFailed = true;
             lastSource = "Carballo (Stockfish failed)";
-            return quick;
+            return safetyNet(baseFen, moves, ms, quick);
         }
 
         // 3. validate: legal in THIS position?
         if (fin == null || fin.isEmpty()) {
-            if (aborted || quick.isEmpty()) { lastSource = main.name(); return quick; }   // aborted, or really no legal move
+            if (aborted) { lastSource = main.name(); return quick; }
+            quick = safetyNet(baseFen, moves, ms, quick);
+            if (quick.isEmpty()) { lastSource = main.name(); return quick; }   // really no legal move
             lastSource = "Carballo";
             return quick;
         }
@@ -114,7 +123,7 @@ public final class HybridEngine implements Engine {
         if (st == null || ChessRules.parseUci(st, fin.get(0).uci) == null) {
             stockfishFailed = main != carballo;
             lastSource = main == carballo ? "Carballo" : "Carballo (Stockfish move rejected)";
-            return quick;       // empty when Carballo also finds no legal move (mate / stalemate)
+            return safetyNet(baseFen, moves, ms, quick);   // empty when Carballo also finds no legal move (mate / stalemate)
         }
         lastSource = main.name();
         return fin;
@@ -137,6 +146,12 @@ public final class HybridEngine implements Engine {
         } catch (Exception e) {
             return new ArrayList<>();                 // the first answer is already on screen: nothing to fall back to
         }
+    }
+
+    /** The helper's answer for the case the main engine failed: the quick one, or computed now if it was skipped. */
+    private List<Pv> safetyNet(String baseFen, List<String> moves, int ms, List<Pv> quick) throws Exception {
+        if (!quick.isEmpty() || aborted) return quick;
+        return carballo.topMoves(baseFen, moves, Math.min(QUICK_MS, Math.max(40, ms / 4)), 1);
     }
 
     private static ChessRules.State replay(String baseFen, List<String> moves) {

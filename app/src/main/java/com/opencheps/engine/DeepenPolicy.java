@@ -1,27 +1,26 @@
 package com.opencheps.engine;
 
-/*
- *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
+/**
+ * "Keep thinking while I decide": after the first arrow is shown the engine goes on analysing the same
+ * position for a few seconds. What should happen with what it finds? Pure logic, unit-tested.
  *
- *       ╱|、
- *      (˚ˎ 。7
- *       |、˜〵
- *       じしˍ,)ノ
- *
- *  Crafted, not copied.
- *  Precision is the standard.
- *
- *  © SCORPION MODZ
+ *  - same move, other score  -> only refresh the evaluation (no arrow change, no flicker)
+ *  - another move            -> a longer search is the better informed one: show it ...
+ *      ... but never trade a forced win for something that is not, never accept a LONGER mate,
+ *      and change the arrow at most twice for one position (no flip-flopping between two near-equal moves).
  */
 public final class DeepenPolicy {
     public enum Action { IGNORE, UPDATE_EVAL, REPLACE_MOVE }
 
-    /** At most this many move replacements per position (no flip-flopping). */
     public static final int MAX_CHANGES = 2;
 
     private DeepenPolicy() {}
 
-
+    /**
+     * @param shown        what is on the screen now
+     * @param deeper       what the longer search found (may be null)
+     * @param changesSoFar how many times the arrow of THIS position was already replaced
+     */
     public static Action decide(Pv shown, Pv deeper, int changesSoFar) {
         if (shown == null || deeper == null) return Action.IGNORE;
         if (deeper.uci.equals(shown.uci)) {
@@ -29,24 +28,16 @@ public final class DeepenPolicy {
         }
         boolean shownWin = shown.mate && shown.cp > 0;
         boolean deeperWin = deeper.mate && deeper.cp > 0;
-        // Never replace a forced mate with a non-mate.
-        if (shownWin && !deeperWin) return Action.IGNORE;
-        // Prefer a faster mate (smaller mate-in-N).
-        if (shownWin && deeperWin && deeper.cp < shown.cp) return Action.IGNORE;
-        // Always accept a newly found mate (winning line) — mates are decisive, not flip-flops.
-        if (deeperWin) return Action.REPLACE_MOVE;
-        // Cap ordinary move changes so the arrow does not thrash.
-        if (changesSoFar >= MAX_CHANGES) return Action.IGNORE;
+        if (shownWin && !deeperWin) return Action.IGNORE;                       // a forced mate is not given up
+        if (shownWin && deeperWin && deeper.cp < shown.cp) return Action.IGNORE; // never a longer mate (cp = 100000 - moves)
+        if (changesSoFar >= MAX_CHANGES && !deeperWin) return Action.IGNORE;     // no flip-flopping
         return Action.REPLACE_MOVE;
     }
 
-
-    /**
-     * Extra thinking after the first arrow is shown.
-     * 4× the initial think time, at least +2.5 s, at most 9 s.
-     */
+    /** How long the extra search may run: a few times the normal think time, within sensible bounds. */
     public static int deepMillis(int thinkMs) {
-        int ms = Math.max(thinkMs * 4, thinkMs + 2500);
+        int ms = thinkMs * 4;
+        if (ms < thinkMs + 2500) ms = thinkMs + 2500;
         return Math.min(9000, ms);
     }
 }

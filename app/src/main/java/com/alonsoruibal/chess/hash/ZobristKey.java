@@ -1,18 +1,5 @@
 package com.alonsoruibal.chess.hash;
 
-/*
- *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
- *
- *       ╱|、
- *      (˚ˎ 。7
- *       |、˜〵
- *       じしˍ,)ノ
- *
- *  Crafted, not copied.
- *  Precision is the standard.
- *
- *  © SCORPION MODZ
- */
 
 import com.alonsoruibal.chess.Board;
 import com.alonsoruibal.chess.Square;

@@ -27,6 +27,7 @@ javac -nowarn -d $OUT/carballo $SP tools/CarballoCheck.java 2>/dev/null         
 javac -nowarn -d $OUT/sim      $SP tools/GameSimCheck.java 2>/dev/null                                && run gamesim    java -cp $OUT/sim GameSimCheck 7 12 0.2
 javac -nowarn -d $OUT/resync   $SP tools/ResyncCheck.java 2>/dev/null                                 && run resync     java -cp $OUT/resync ResyncCheck
 javac -nowarn -d $OUT/deepen   $SP tools/DeepenCheck.java 2>/dev/null                                 && run deepen     java -cp $OUT/deepen DeepenCheck
+javac -nowarn -d $OUT/pace     $SP tools/PaceCheck.java 2>/dev/null                                   && run pace       java -cp $OUT/pace PaceCheck
 javac -nowarn -d $OUT/hybrid   $SP tools/HybridCheck.java 2>/dev/null                                 && run hybrid     java -cp $OUT/hybrid HybridCheck
 javac -nowarn -d $OUT/sf       $SP tools/StockfishProtocolCheck.java 2>/dev/null                      && run stockfish-protocol java -cp $OUT/sf StockfishProtocolCheck
 javac -nowarn -d $OUT/vis      $SP tools/VisionCheck.java tools/DetectorCheck.java tools/VisionGameCheck.java tools/RealTheme.java tools/RealThemeCheck.java tools/ResumeCheck.java tools/MidGameCheck.java 2>/dev/null \

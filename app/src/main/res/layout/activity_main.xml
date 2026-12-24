@@ -141,6 +141,75 @@
 
             <View style="@style/Divider"/>
 
+            <!-- ===== Game speed ===== -->
+            <LinearLayout style="@style/Section">
+
+                <TextView android:text="@string/section_pace" style="@style/SectionLabel"/>
+                <TextView android:text="@string/section_pace_hint" style="@style/Hint"/>
+
+                <RadioGroup
+                    android:id="@+id/paceGroup"
+                    android:orientation="horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp">
+
+                    <RadioButton
+                        android:id="@+id/paceBullet"
+                        android:text="Bullet"
+                        android:button="@null"
+                        android:background="@drawable/seg_bg"
+                        android:textColor="@color/seg_text"
+                        android:textStyle="bold"
+                        android:textSize="14sp"
+                        android:gravity="center"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="4dp"/>
+
+                    <RadioButton
+                        android:id="@+id/paceBlitz"
+                        android:text="Blitz"
+                        android:button="@null"
+                        android:background="@drawable/seg_bg"
+                        android:textColor="@color/seg_text"
+                        android:textStyle="bold"
+                        android:textSize="14sp"
+                        android:gravity="center"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"/>
+
+                    <RadioButton
+                        android:id="@+id/paceClassic"
+                        android:text="Classic"
+                        android:button="@null"
+                        android:background="@drawable/seg_bg"
+                        android:textColor="@color/seg_text"
+                        android:textStyle="bold"
+                        android:textSize="14sp"
+                        android:gravity="center"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="4dp"/>
+                </RadioGroup>
+
+                <TextView
+                    android:id="@+id/paceNote"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"/>
+            </LinearLayout>
+
+            <View style="@style/Divider"/>
+
             <!-- ===== Engine ===== -->
             <LinearLayout style="@style/Section">
 

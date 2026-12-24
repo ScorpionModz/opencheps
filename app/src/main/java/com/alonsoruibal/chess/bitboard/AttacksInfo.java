@@ -3,18 +3,11 @@ package com.alonsoruibal.chess.bitboard;
 import com.alonsoruibal.chess.Board;
 import com.alonsoruibal.chess.Square;
 
-/*
- *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
- *
- *       ╱|、
- *      (˚ˎ 。7
- *       |、˜〵
- *       じしˍ,)ノ
- *
- *  Crafted, not copied.
- *  Precision is the standard.
- *
- *  © SCORPION MODZ
+/**
+ * Holds all the possible attacks for a board.
+ * It is used by the evaluators, the move generators and the move iterator,
+ * and also speeds the SEE calculations detecting not attacked squares.
+ * Calculates the checking pieces and the interpose squares to avoid checks.
  */
 public class AttacksInfo {
 	public static final int W = 0;

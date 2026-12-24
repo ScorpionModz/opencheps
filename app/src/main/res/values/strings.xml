@@ -26,7 +26,7 @@
     <string name="how_it_works_body">1.  Choose your colour.\n2.  Allow display over other apps.\n3.  Open your chess app on the starting position.\n4.  Tap Start watching and allow screen capture.\n5.  Wait for the panel to say calibrated.\n6.  Play. The best move appears as an arrow on your turn and is named on the panel.\n\nThe panel keeps itself off the board. Minimise it to a small bubble that still shows the move.</string>
 
     <string name="tips_title">For accurate reading</string>
-    <string name="tips_body">•  Plain, flat board colours and flat 2D pieces.\n•  No 3D or glossy pieces, no move animations.\n•  Small coordinates, or outside the board.\n•  Calibrate once on the starting position. After that OpenCheps remembers how your board looks: it can be restarted, recalibrated or started in the middle of a game.\n•  If an arrow ever looks wrong, tap refresh on the panel: it re-reads the board without losing anything.</string>
+    <string name="tips_body">•  Plain, flat board colours and flat 2D pieces.\n•  No 3D or glossy pieces, no move animations.\n•  Small coordinates, or outside the board.\n•  Calibrate once on the starting position. After that OpenCheps remembers how your board looks: it can be restarted, recalibrated or started in the middle of a game.\n•  If an arrow ever looks wrong, tap refresh on the panel: it re-reads the board without losing anything.\n•  Playing a 1 or 2 minute game? Choose Bullet under Game speed (or on the panel, gear button): the arrow then appears about half a second after the opponent moves.</string>
 
     <string name="section_background">Keep running</string>
     <string name="section_background_hint">Some phones close apps when the network changes or a heavy game opens. Allow unrestricted battery use for OpenCheps, and lock it in the recent-apps list (long-press its card, then Lock).</string>
@@ -43,8 +43,13 @@
     <string name="engine_note_stockfish_missing">Stockfish is not in this build (libstockfish.so missing). Carballo will be used.</string>
     <string name="engine_note_carballo">Carballo only: pure Java, about 2400 Elo, no native file needed.</string>
 
+    <string name="section_pace">Game speed</string>
+    <string name="section_pace_hint">Pick the time control you are playing. You can also change it on the floating panel (gear button) during a game.</string>
+    <string name="pace_note_bullet">Bullet (1–2 min): looks at the screen every 0.1 s and answers in about half a second. One stable arrow, never changed afterwards. The think-time slider is not used.</string>
+    <string name="pace_note_blitz">Blitz (3–5 min): answers in about a second, one stable arrow. The think-time slider is not used.</string>
+    <string name="pace_note_classic">Classic (10 min and more): uses the think-time slider, shows a quick arrow first and may keep thinking while you decide.</string>
     <string name="deepen_title">Keep thinking while I decide</string>
-    <string name="deepen_hint">After the first move appears the engine keeps analysing (up to ~45 s) and updates the arrow when it finds a stronger or winning move. Still finishes well under 1 minute. Uses a little more battery.</string>
+    <string name="deepen_hint">After the first move appears the engine goes on analysing the same position for a few seconds and changes the arrow only if it finds something better. Uses a little more battery.</string>
 
     <string name="arrows_label_one">Arrows: best move only (locked)</string>
     <string name="arrows_hint_locked">One arrow, shown only on your turn. Nothing is drawn while the opponent is to move.</string>

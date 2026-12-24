@@ -1,16 +1,3 @@
-/*
- *  ◆ 𝕯𝕖𝕧.𝕊𝕔𝕆𝕽𝕡𝕀𝕆𝕹
- *
- *       ╱|、
- *      (˚ˎ 。7
- *       |、˜〵
- *       じしˍ,)ノ
- *
- *  Crafted, not copied.
- *  Precision is the standard.
- *
- *  © SCORPION MODZ
- */
 package com.opencheps.capture;
 
 import android.app.Notification;
@@ -52,6 +39,7 @@ import com.opencheps.overlay.ArrowOverlayView;
 import com.opencheps.overlay.FloatingPanel;
 import com.opencheps.overlay.OverlayService;
 import com.opencheps.util.DebugLog;
+import com.opencheps.util.Pace;
 import com.opencheps.util.Prefs;
 import com.opencheps.util.Side;
 import com.opencheps.vision.BoardDetector;
@@ -80,7 +68,8 @@ public class ScreenCaptureService extends Service {
 
     private static final int[]   ARROW_COLORS = { 0xFF2E90E8, 0xFFD6A64A, 0xFF8FA7B8 };   // azure reads on cream, brown, green and grey boards
     private static final float[] ARROW_WIDTHS = { 18f, 13f, 10f };
-    private static final long    SAMPLE_PERIOD_MS = 420;
+    /** The current game-speed profile (Bullet / Blitz / Classic), switched from the panel or the main screen. */
+    private Pace pace() { return Pace.of(Prefs.pace(getApplicationContext())); }
     private static final int     LOST_BOARD_THRESHOLD = 8;
     private static final float   CAPTURE_MAX_EDGE = 640f;
     /** How long the overlay stays hidden before we grab a "clean" frame. */
@@ -269,6 +258,7 @@ public class ScreenCaptureService extends Service {
                 p.placeInitial(screenW, screenH);
                 p.setUserSide(userSide);
                 p.setEngine(Prefs.engine(getApplicationContext()));
+                p.setPace(Prefs.pace(getApplicationContext()));
                 p.setListener(new FloatingPanel.Listener() {
                     @Override public void onPauseToggle(boolean isPaused) {
                         paused = isPaused;
@@ -287,6 +277,13 @@ public class ScreenCaptureService extends Service {
                     @Override public void onStop() { stopWithReason("panel stop button"); }
                     @Override public void onRecalibrate() {
                         if (worker != null) worker.post(() -> softRecalibrate());
+                    }
+                    @Override public void onPaceChange(String paceId) {
+                        Prefs.setPace(getApplicationContext(), paceId);
+                        Pace np = Pace.of(paceId);
+                        DebugLog.add("game speed: " + np.id);
+                        panelStatus("Game speed: " + np.id.substring(0, 1).toUpperCase() + np.id.substring(1)
+                                + (np == Pace.CLASSIC ? "" : " · fastest move first, no second guessing"));
                     }
                     @Override public void onEngineChange(String engineId) {
                         // Mid-session switch: no need to Stop/Start the whole service
@@ -351,7 +348,8 @@ public class ScreenCaptureService extends Service {
                 lastWatchdogMs = now;
                 OverlayService.ensureAttached();
             }
-            if (worker != null) worker.postDelayed(this, SAMPLE_PERIOD_MS);
+            // Bullet looks every 110 ms; whatever the profile, only 60 ms while a change waits for its confirming frame
+            if (worker != null) worker.postDelayed(this, pace().nextDelayMs(candidateGrid != null || forceResync));
         }
     };
 
@@ -1110,13 +1108,12 @@ public class ScreenCaptureService extends Service {
         final String oppSnap = lastOppMove;
         final ChessRules.State stateSnap = tracked;
         final Engine engSnap = engine;
-        int thinkMs = Prefs.thinkMs(getApplicationContext());
-        // Pure-Java Carballo benefits from extra wall time vs native Stockfish.
-        // Cap still keeps the whole cycle (first + deepen) under ~1 minute.
-        if (Prefs.ENGINE_CARBALLO.equals(Prefs.engine(getApplicationContext()))) {
-            thinkMs = Math.min(12000, thinkMs + 500);
-        }
-        final int think = thinkMs;
+        final Pace paceSnap = pace();
+        final boolean carballoMain = Prefs.ENGINE_CARBALLO.equals(Prefs.engine(getApplicationContext()));
+        // Bullet / Blitz use fixed short think times (a 1-minute game leaves about a second per move);
+        // Classic uses the slider, with a little extra wall time for pure-Java Carballo.
+        final int think = paceSnap.thinkMs(carballoMain, Prefs.thinkMs(getApplicationContext()));
+        if (engSnap instanceof HybridEngine) ((HybridEngine) engSnap).setQuickPhase(paceSnap.quickFirst);
         final int multiPv = 1;                      // locked: single best move
         panelStatus(engineLabel() + " · analyzing… " + think + " ms");
         searchAborted = false;
@@ -1149,7 +1146,7 @@ public class ScreenCaptureService extends Service {
                     return;
                 }
                 final List<Pv> fin = pvs;
-                final boolean deepen = Prefs.deepen(getApplicationContext()) && engSnap instanceof HybridEngine
+                final boolean deepen = paceSnap.mayDeepen && Prefs.deepen(getApplicationContext()) && engSnap instanceof HybridEngine
                         && !searchAborted && !destroyed;
                 final String firstLabel = engSnap.name() + " " + dt + " ms" + (deepen ? " · thinking deeper…" : "");
                 if (worker != null) worker.post(() -> showEngineResult(fin, fenSnap, boardSnap,

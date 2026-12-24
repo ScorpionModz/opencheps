@@ -40,6 +40,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView engineNote, lastExitNote, batteryNote;
     private Button btnBattery;
     private android.widget.CheckBox deepenCheck;
+    private RadioGroup paceGroup;
+    private RadioButton paceBullet, paceBlitz, paceClassic;
+    private TextView paceNote;
     private MediaProjectionManager mpm;
 
     private final ActivityResultLauncher<Intent> projectionLauncher =
@@ -87,18 +90,30 @@ public class MainActivity extends AppCompatActivity {
         batteryNote     = findViewById(R.id.batteryNote);
         btnBattery      = findViewById(R.id.btnBattery);
         deepenCheck     = findViewById(R.id.deepenCheck);
+        paceGroup   = findViewById(R.id.paceGroup);
+        paceBullet  = findViewById(R.id.paceBullet);
+        paceBlitz   = findViewById(R.id.paceBlitz);
+        paceClassic = findViewById(R.id.paceClassic);
+        paceNote    = findViewById(R.id.paceNote);
+        String curPace = Prefs.pace(this);
+        if ("bullet".equals(curPace)) paceBullet.setChecked(true);
+        else if ("blitz".equals(curPace)) paceBlitz.setChecked(true);
+        else paceClassic.setChecked(true);
+        updatePaceUi();
+        paceGroup.setOnCheckedChangeListener((g, id) -> {
+            Prefs.setPace(this, id == R.id.paceBullet ? "bullet" : (id == R.id.paceBlitz ? "blitz" : "classic"));
+            updatePaceUi();
+        });
         deepenCheck.setChecked(Prefs.deepen(this));
         deepenCheck.setOnCheckedChangeListener((b, on) -> Prefs.setDeepen(this, on));
         btnBattery.setOnClickListener(v -> openBatterySettings());
 
         SharedPreferences sp = Prefs.get(this);
-        int think = sp.getInt(Prefs.KEY_THINK_MS, 3000);
+        int think = sp.getInt(Prefs.KEY_THINK_MS, 1500);
         String side = sp.getString(Prefs.KEY_USER_SIDE, "w");
 
-        // Up to 20 s first search; deepen can then go to ~45 s — strong winning
-        // moves arrive well under 1 minute while you still have time to play them.
-        thinkBar.setMax(20000);
-        thinkBar.setProgress(Math.min(think, 20000));
+        thinkBar.setMax(3000);
+        thinkBar.setProgress(think);
         thinkTv.setText(thinkLabelText(think));
         multiPvTv.setText(R.string.arrows_label_one);
         if ("b".equals(side)) sideBlack.setChecked(true); else sideWhite.setChecked(true);
@@ -169,6 +184,17 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** The think-time slider and "keep thinking" only apply to Classic; say what the chosen speed does. */
+    private void updatePaceUi() {
+        String p = Prefs.pace(this);
+        boolean classic = "classic".equals(p);
+        paceNote.setText("bullet".equals(p) ? R.string.pace_note_bullet : ("blitz".equals(p) ? R.string.pace_note_blitz : R.string.pace_note_classic));
+        thinkBar.setEnabled(classic);
+        thinkBar.setAlpha(classic ? 1f : 0.4f);
+        deepenCheck.setEnabled(classic);
+        deepenCheck.setAlpha(classic ? 1f : 0.4f);
+    }
+
     private boolean ignoringBatteryOptimizations() {
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
@@ -209,11 +235,10 @@ public class MainActivity extends AppCompatActivity {
 
     private String thinkLabelText(int ms) {
         String depth;
-        if (ms < 800)        depth = "fast";
-        else if (ms < 2000)  depth = "balanced";
-        else if (ms < 5000)  depth = "strong (winning moves)";
-        else if (ms < 10000) depth = "very strong";
-        else                 depth = "max strength (under 1 min)";
+        if (ms < 500)       depth = "fast";
+        else if (ms < 1000) depth = "balanced";
+        else if (ms < 2000) depth = "deep";
+        else                depth = "very deep";
         return "Think time: " + ms + " ms — " + depth;
     }
 

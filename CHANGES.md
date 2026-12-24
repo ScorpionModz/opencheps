@@ -1,3 +1,31 @@
+# 0.12.0 - game speed: Bullet / Blitz / Classic
+
+Reported: in timed games (1 min) the engines do not give the move in time.
+
+## Where the time went (worst case, from the opponent's move to the arrow)
+| step | before | now: Bullet |
+|---|---|---|
+| finding the change (polling) | up to 420 ms | up to 110 ms |
+| confirming it (a second identical frame) | another 420 ms | 60 ms |
+| first quick arrow, then the real one | quick Carballo 150 ms, then 1.5 s slider (+350 ms for Carballo) | one answer: 250 ms Stockfish / 450 ms Carballo |
+| "keep thinking", which can change the arrow | up to 9 s | off |
+| **total** | **~1.1 s first arrow, ~2.8 s final arrow** | **~0.5 s (Stockfish) / ~0.7 s (Carballo)** |
+
+## What changed
+* **Game speed profiles** (`Pace`): **Bullet** (1-2 min), **Blitz** (3-5 min), **Classic** (default = exactly the old behaviour). Selectable on the main screen and **on the floating panel (gear button -> Game)** so you can switch between games without leaving the chess app.
+  * Bullet / Blitz: fixed short think times (the slider is ignored and greyed out), ONE stable answer: no quick-then-better arrow and no "keep thinking", so the arrow never changes under your hand.
+  * Polling is 110 ms (Bullet) / 180 ms (Blitz) / 420 ms (Classic); **while a change waits for its confirming frame every profile polls every 60 ms**.
+* The confirmation by two identical frames is **kept** on purpose: a piece that is still sliding passes through legal squares, and following a single frame could accept the wrong move and leave the side to move wrong.
+* `HybridEngine.setQuickPhase`: the quick phase can be off; the safety net (Carballo's move if Stockfish fails or names an illegal move) is then computed on demand, so skipping it costs nothing in safety.
+
+## Honest limits
+* The app **does not read the clock** from the screen: choose the speed yourself.
+* Shorter thinking costs some quality. Measured on 22 positions from real games on a desktop (`tools/StrengthStudy.java`, not part of the suite): Carballo at 120-250 ms chose the same move as a 3 s search in 77-82 %, at 450-1850 ms in 73 %, and the number of clearly worse moves was 0-1 positions at every budget - too few positions to show a trade-off. A phone is several times slower than the desktop. Stockfish at 250 ms is far stronger than Carballo at 450 ms: **for Bullet prefer Stockfish** when it is in your build.
+* "Win fast": engines already choose the shortest forced mate when they see one. What decides a one-minute game is the delay before the arrow (above) and your own time to play the move.
+* Not run on a device; the service changes are type-checked and the timing logic is tested through `PaceCheck` (profile table, latency bounds, engine with the quick phase off).
+
+---
+
 # 0.11.0 - works in the middle of a game: no more "recalibrate" failures; Carballo keeps thinking
 
 Reported: while playing it sometimes fails to recalibrate / shows errors, and the user then loses the game.

@@ -35,6 +35,8 @@ public class FloatingPanel {
         void onSideChange(Side newSide);
         /** The user tapped STOCKFISH or CARBALLO on the panel (switch engines mid-session). */
         void onEngineChange(String engineId);
+        /** BULLET / BLITZ / CLASSIC tapped (see Pace). */
+        void onPaceChange(String paceId);
     }
 
     /** Colour of the status dot. */
@@ -46,7 +48,8 @@ public class FloatingPanel {
     private View root, card, bubble, dot, bubbleDot, resultBox;
     private WindowManager.LayoutParams lp;
     private TextView statusTv, evalTv, moveTv, squaresTv, oppTv, bubbleMove, sideWhiteTv, sideBlackTv;
-    private TextView engSfTv, engCbTv;
+    private TextView engSfTv, engCbTv, paceBulletTv, paceBlitzTv, paceClassicTv;
+    private String paceId = "classic";
     private String engineId = Prefs.ENGINE_STOCKFISH;
     private View bubbleIcon;
     private ImageButton toggleBtn;
@@ -93,6 +96,9 @@ public class FloatingPanel {
         sideBlackTv = root.findViewById(R.id.sideBlack);
         engSfTv     = root.findViewById(R.id.engineStockfishPill);
         engCbTv     = root.findViewById(R.id.engineCarballoPill);
+        paceBulletTv  = root.findViewById(R.id.paceBulletPill);
+        paceBlitzTv   = root.findViewById(R.id.paceBlitzPill);
+        paceClassicTv = root.findViewById(R.id.paceClassicPill);
         toggleBtn   = root.findViewById(R.id.panelToggle);
         ImageButton stopBtn  = root.findViewById(R.id.panelStop);
         ImageButton recalBtn = root.findViewById(R.id.panelRecal);
@@ -124,6 +130,9 @@ public class FloatingPanel {
         gearBtn.setOnClickListener(v -> setSettingsOpen(!settingsOpen));
         sideWhiteTv.setOnClickListener(v -> chooseSide(Side.WHITE));
         sideBlackTv.setOnClickListener(v -> chooseSide(Side.BLACK));
+        if (paceBulletTv != null) paceBulletTv.setOnClickListener(v -> choosePace("bullet"));
+        if (paceBlitzTv != null) paceBlitzTv.setOnClickListener(v -> choosePace("blitz"));
+        if (paceClassicTv != null) paceClassicTv.setOnClickListener(v -> choosePace("classic"));
         if (engSfTv != null) engSfTv.setOnClickListener(v -> chooseEngine(Prefs.ENGINE_STOCKFISH));
         if (engCbTv != null) engCbTv.setOnClickListener(v -> chooseEngine(Prefs.ENGINE_CARBALLO));
 
@@ -179,6 +188,7 @@ public class FloatingPanel {
         try { wm.addView(root, lp); } catch (Exception ignored) {}
         renderSideToggle();
         renderEngineToggle();
+        renderPaceToggle();
         setStatus("Starting…");
     }
 
@@ -302,6 +312,29 @@ public class FloatingPanel {
             styleChip(engSfTv, sf);
             styleChip(engCbTv, !sf);
         });
+    }
+
+    private void choosePace(String id) {
+        if (id.equals(paceId)) return;
+        paceId = id;
+        renderPaceToggle();
+        if (listener != null) listener.onPaceChange(id);
+    }
+
+    private void renderPaceToggle() {
+        if (paceBulletTv == null) return;
+        paceBulletTv.post(() -> {
+            styleChip(paceBulletTv, "bullet".equals(paceId));
+            styleChip(paceBlitzTv, "blitz".equals(paceId));
+            styleChip(paceClassicTv, "classic".equals(paceId));
+        });
+    }
+
+    /** Show which game speed is selected. */
+    public void setPace(String id) {
+        if (id == null) return;
+        paceId = id;
+        renderPaceToggle();
     }
 
     /** Show which engine is selected (also called by the service when it has to fall back). */
